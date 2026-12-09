@@ -53,7 +53,7 @@ class LabAudio {
   applyVolume() {
     const s = this.settings;
     if (!this.ctx) { if (s.soundOn) this.start(); return; }
-    this.master.gain.setTargetAtTime(s.soundOn ? s.volume : 0, this.ctx.currentTime, 0.1);
+    this.master.gain.setTargetAtTime(s.soundOn ? 0.2 * s.volume : 0, this.ctx.currentTime, 0.1);
     if (s.soundOn && this.ctx.state === 'suspended') this.ctx.resume();
     else if (!s.soundOn && this.ctx.state === 'running') this.ctx.suspend();
   }
