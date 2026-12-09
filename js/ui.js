@@ -232,6 +232,7 @@ class UI {
   setPreset(name) {
     const btn = this.panel.querySelector(`[data-preset="${name}"]`);
     if (btn) document.getElementById('scn-name').textContent = btn.textContent;
+    this.hint = (PRESETS[name] && PRESETS[name].hint) || null;
     this.panel.querySelectorAll('[data-preset]').forEach(el => el.classList.toggle('active', el === btn));
   }
 
@@ -755,6 +756,7 @@ class UI {
 
     this._drawPreview(px, sx, dpr);
     this._drawChallenge(px, u, tag, right, W, H);
+    this._drawHint(u, W, H);
 
     const ptr = this.pointer;
     const brushCursor = s.tool === 'push' || (shapeTool && s.shape === 'free') || (shapeTool && s.shape === 'line' && !this.drag);
@@ -849,6 +851,33 @@ class UI {
       this._badge(bx, by, m.on, u);
       tag(bx, by, `${label} · ${m.on ? 'AAN' : 'UIT'}`);
     }
+  }
+
+  // Operating note of the scenario (PRESETS.x.hint) in the lower left, above the playback bar.
+  _drawHint(u, W, H) {
+    const lines = this.hint;
+    if (!lines || !lines.length) return;
+    const ctx = this.ctx, BP = UI.BP, dpr = this.dpr || 1;
+    const fs = Math.max(9 * dpr, 1.35 * u), lh = 1.35 * fs, pad = 1.1 * u;
+    ctx.save();
+    ctx.font = `600 ${Math.round(fs)}px ui-monospace, "DejaVu Sans Mono", monospace`;
+    const bw = pad * 2 + Math.max(ctx.measureText('BEDIENING').width, ...lines.map(l => ctx.measureText(l).width));
+    const bh = pad * 2 + lh * (lines.length + 1.2);
+    const o = this.overlay.getBoundingClientRect(), barEl = document.querySelector('.lab-play');
+    const barTop = barEl ? (barEl.getBoundingClientRect().top - o.top) * H / Math.max(1, o.height) : H;
+    const bx = 2 * u, by = Math.min(H, barTop) - bh - 2 * u;
+    ctx.fillStyle = 'rgba(11, 33, 64, 0.85)';
+    ctx.fillRect(bx, by, bw, bh);
+    ctx.strokeStyle = BP.line;
+    ctx.lineWidth = Math.max(1, 0.18 * u);
+    ctx.strokeRect(bx, by, bw, bh);
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.fillStyle = BP.dim;
+    ctx.fillText('BEDIENING', bx + pad, by + pad);
+    ctx.fillStyle = BP.line;
+    lines.forEach((l, i) => ctx.fillText(l, bx + pad, by + pad + lh * (i + 1.2)));
+    ctx.restore();
   }
 
   _badge(x, y, on, u) {

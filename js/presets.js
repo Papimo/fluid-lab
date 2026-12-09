@@ -359,6 +359,155 @@ const PRESETS = {
     };
   },
 
+  // Volcanic island: lava wells up in the crater, runs down both flanks into the sea, hisses to
+  // steam and solidifies into new land.
+  volcano(nx, ny) {
+    const X = f => nx * f, Y = f => ny * f;
+    const mask = new ObstacleMask(nx, ny)
+      .polygon([[X(0.22), 0], [X(0.78), 0], [X(0.545), Y(0.5)], [X(0.455), Y(0.5)]])
+      .clear(X(0.485), Y(0.3), X(0.515), Y(0.5));     // vent
+    return {
+      mask,
+      fills: [{ rect: [0, 0, nx, Y(0.2)] }],
+      faucets: [{ x: X(0.5), y: Y(0.33), angle: Math.PI / 2, mat: 'lava' }],
+      drains: [],
+      heaters: [{ x: X(0.5), y: Y(0.36), r: Y(0.06), temp: 1100 }],
+      wave: false,
+    };
+  },
+
+  // Tsunami: the wave maker drives waves up a beach against a dike with houses behind it.
+  tsunami(nx, ny) {
+    const X = f => nx * f, Y = f => ny * f, T = Math.max(3, Math.round(ny * 0.03));
+    const mask = new ObstacleMask(nx, ny)
+      .polygon([[X(0.45), 0], [nx, 0], [nx, Y(0.3)], [X(0.68), Y(0.3)]])   // beach and land
+      .rect(X(0.72), Y(0.29), X(0.72) + T, Y(0.46))                          // dike
+      .rect(X(0.79), Y(0.29), X(0.82), Y(0.37))                              // houses
+      .rect(X(0.86), Y(0.29), X(0.88), Y(0.40))
+      .rect(X(0.92), Y(0.29), X(0.95), Y(0.36));
+    return {
+      mask,
+      fills: [{ rect: [0, 0, X(0.6), Y(0.34)] }],
+      faucets: [],
+      drains: [],
+      wave: true,
+    };
+  },
+
+  // Cascade: a faucet fills the top bowl; each bowl overflows into the next, the last one onto
+  // a paddle wheel above a basin with a drain.
+  cascade(nx, ny) {
+    const X = f => nx * f, Y = f => ny * f, T = 2;
+    const mask = new ObstacleMask(nx, ny);
+    for (let i = 0; i < 4; i++) {
+      const x0 = X(0.04 + 0.16 * i), x1 = x0 + X(0.15), y0 = Y(0.76 - 0.17 * i), h = Y(0.11);
+      mask.rect(x0, y0, x1, y0 + T)            // floor
+        .rect(x0, y0, x0 + T, y0 + h)          // back wall
+        .rect(x1 - T, y0, x1, y0 + h * 0.6);   // low front wall: overflows to the right
+    }
+    mask.rect(X(0.6), 0, X(0.6) + T, Y(0.12));   // basin wall
+    return {
+      mask,
+      fills: [],
+      faucets: [{ x: X(0.08), y: Y(0.96), angle: -Math.PI / 2 }],
+      drains: [{ x: nx - 5, y: 4, r: 4 }],
+      machines: [{ type: 'wheel', a: { x: X(0.72), y: Y(0.2) }, b: { x: X(0.72) + Y(0.1), y: Y(0.2) } }],
+      wave: false,
+    };
+  },
+
+  // Pin board: water from a funnel bounces through rows of pins into bins.
+  pins(nx, ny) {
+    const X = f => nx * f, Y = f => ny * f, cx = nx / 2;
+    const r = Math.max(1.5, ny * 0.014), dx = Math.max(6, ny * 0.07), dy = dx * 0.87;
+    const mask = new ObstacleMask(nx, ny)
+      .plank(cx - Y(0.3), Y(0.97), cx - 3, Y(0.86), 2)
+      .plank(cx + Y(0.3), Y(0.97), cx + 3, Y(0.86), 2);
+    for (let row = 0; row < 8; row++) {
+      const y = Y(0.8) - row * dy;
+      for (let k = -row; k <= row; k += 2) mask.circle(cx + k * dx / 2, y, r);
+    }
+    for (let x = cx - dx * 4.5; x <= cx + dx * 4.5 + 0.1; x += dx) mask.rect(x - 0.8, 0, x + 0.8, Y(0.18));
+    return {
+      mask,
+      fills: [],
+      faucets: [{ x: cx, y: Y(0.99), angle: -Math.PI / 2 }],
+      drains: [],
+      wave: false,
+    };
+  },
+
+  // U-tube: water in both legs, oil poured on top of the right one. Oil is lighter, so its
+  // column stands higher than the water on the other side.
+  utube(nx, ny) {
+    const X = f => nx * f, Y = f => ny * f;
+    const mask = new ObstacleMask(nx, ny)
+      .rect(X(0.22), 0, X(0.72), Y(0.88))
+      .clear(X(0.26), Y(0.1), X(0.36), ny)     // left leg
+      .clear(X(0.58), Y(0.1), X(0.68), ny)     // right leg
+      .clear(X(0.26), Y(0.1), X(0.68), Y(0.22));
+    return {
+      mask,
+      fills: [
+        { rect: [X(0.26), Y(0.1), X(0.68), Y(0.22)] },
+        { rect: [X(0.26), Y(0.22), X(0.36), Y(0.45)] },
+        { rect: [X(0.58), Y(0.22), X(0.68), Y(0.45)] },
+        { rect: [X(0.58), Y(0.45), X(0.68), Y(0.7)], mat: 'oil' },
+      ],
+      faucets: [],
+      drains: [],
+      wave: false,
+    };
+  },
+
+  // Lock: upper canal, lock chamber and lower canal with two lock gates (click to open/close).
+  // The faucet keeps the upper canal fed; the drain on the right is the lower canal's overflow.
+  locks(nx, ny) {
+    const X = f => nx * f, Y = f => ny * f, T = Math.max(3, Math.round(ny * 0.03)), gap = Y(0.12);
+    const x1 = X(0.36), x2 = X(0.64);
+    const mask = new ObstacleMask(nx, ny)
+      .rect(0, 0, nx, Y(0.1))                          // bottom
+      .rect(0, 0, x1, Y(0.3))                          // upper canal bed
+      .rect(x1, Y(0.3) + gap, x1 + T, Y(0.8))          // wall above the upper gate
+      .rect(x2, Y(0.1) + gap, x2 + T, Y(0.7));         // wall above the lower gate
+    const gate = (x, y) => ({ type: 'gate', a: { x: x + T / 2, y }, b: { x: x + T / 2, y: y + gap }, set: { hw: T / 2 + 0.3 } });
+    return {
+      mask,
+      fills: [
+        { rect: [0, Y(0.3), x1, Y(0.62)] },
+        { rect: [x1 + T, Y(0.1), x2, Y(0.3)] },
+        { rect: [x2 + T, Y(0.1), nx, Y(0.28)] },
+      ],
+      faucets: [{ x: X(0.03), y: Y(0.9), angle: -Math.PI / 2 + 0.3 }],
+      drains: [{ x: nx - 4, y: Y(0.33), r: 4 }],
+      machines: [gate(x1, Y(0.3)), gate(x2, Y(0.1))],
+      wave: false,
+    };
+  },
+
+  // Cooking pot on a hot plate with the lid ajar: it boils, steams and may boil over.
+  pot(nx, ny) {
+    const X = f => nx * f, Y = f => ny * f;
+    const mask = new ObstacleMask(nx, ny)
+      .rect(X(0.3), Y(0.08), X(0.7), Y(0.11))        // bottom
+      .rect(X(0.3), Y(0.08), X(0.32), Y(0.62))       // walls
+      .rect(X(0.68), Y(0.08), X(0.7), Y(0.62))
+      .plank(X(0.29), Y(0.65), X(0.6), Y(0.63), 2)   // lid, ajar on the right
+      .rect(X(0.25), 0, X(0.75), Y(0.04));           // stove
+    return {
+      mask,
+      fills: [{ rect: [X(0.32), Y(0.11), X(0.68), Y(0.45)], temp: 70 }],
+      faucets: [],
+      drains: [],
+      heaters: [
+        { x: X(0.42), y: Y(0.13), r: Y(0.06), temp: 180 },
+        { x: X(0.58), y: Y(0.13), r: Y(0.06), temp: 180 },
+      ],
+      wave: false,
+      heatmap: 'temp',
+    };
+  },
+
   empty(nx, ny) {
     return {
       mask: new ObstacleMask(nx, ny),
@@ -375,3 +524,18 @@ const PRESETS = {
 PRESETS.dams.width = 2;
 PRESETS.polder.width = 2;
 PRESETS.dams.view = PRESETS.polder.view = 'fit';   // all parts matter: start with the whole tank
+PRESETS.tsunami.width = PRESETS.locks.width = 2;
+PRESETS.tsunami.view = PRESETS.locks.view = 'fit';
+
+// Operating notes, shown in the lower left of the drawing (clickable machines).
+PRESETS.machines.hint = ['Klik op een machine: aan/uit.', 'M2 sluisdeur: klik = open/dicht.'];
+PRESETS.dams.hint = ['Klik op sluisdeur M1 of M2 om hem', 'te openen of te sluiten.'];
+PRESETS.cellar.hint = ['Klik op pomp P1: aan/uit.', 'Scrollen op de pomp: sneller/trager.'];
+PRESETS.polder.hint = ['Klik op gemaal P1: aan/uit.', 'Klik op sluisdeur M1: open/dicht.'];
+PRESETS.cascade.hint = ['Klik op scheprad M1: aan/uit.'];
+PRESETS.locks.hint = [
+  'Klik op een sluisdeur: open/dicht.',
+  'Omlaag schutten: open M1 tot de kolk vol is,',
+  'sluit M1, open M2 tot het peil gelijk is.',
+  'Omhoog: andersom (M2 dicht, dan M1 open).',
+];
