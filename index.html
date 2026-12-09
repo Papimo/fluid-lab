@@ -159,6 +159,7 @@
             <button data-setting="resolution" data-value="80" data-type="number">Laag</button>
             <button data-setting="resolution" data-value="120" data-type="number">Normaal</button>
             <button data-setting="resolution" data-value="160" data-type="number">Hoog</button>
+            <button data-setting="resolution" data-value="240" data-type="number">Max</button>
           </div>
           <div class="opt" title="Bak 1×, 2× of 3× zo breed als het scherm (het scenario kiest een standaard). Breder = meer rekenwerk; zoom met de knoppen onderin">Bakbreedte</div>
           <div class="seg">
@@ -184,7 +185,7 @@
         <summary><svg class="ic"><use href="#i-gauge"/></svg>Prestaties<svg class="ic chev"><use href="#i-chev"/></svg></summary>
         <div class="c">
           <label class="opt" title="Spaart energie: max. 30 fps (10 als het water stilstaat), geen glas-effect en spatwater, lagere tekenresolutie">Zuinig<input type="checkbox" class="sw" data-setting="eco"></label>
-          <label class="opt" title="Verlaagt tekenresolutie, substappen en drukcycli als de fps onder het doel zakt; is dat niet genoeg, dan gaat de roosterresolutie omlaag (het water blijft behouden)">Automatische kwaliteit<input type="checkbox" class="sw" data-setting="autoQuality"></label>
+          <label class="opt" title="Verlaagt tekenresolutie, substappen en drukcycli als de fps onder het doel zakt; is dat niet genoeg, dan gaat de roosterresolutie omlaag (het water blijft behouden). Met WebGPU gaat de resolutie omhoog (tot 240) zolang de videokaart ruimte heeft">Automatische kwaliteit<input type="checkbox" class="sw" data-setting="autoQuality"></label>
           <div class="tools">
             <button data-action="dash" title="Prestatiedashboard tonen/verbergen (D)"><svg class="ic"><use href="#i-gauge"/></svg>Dashboard</button>
             <button data-action="measure" title="Meet 10 s fps en beeldtijd en zet de metingen (met GPU, rooster en deeltjes) op het klembord"><svg class="ic"><use href="#i-gauge"/></svg><span>Meet 10 s</span></button>

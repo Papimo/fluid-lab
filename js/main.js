@@ -313,7 +313,20 @@
     { iters: 0.6, sub: -1, splat: 0.63, px: 0.66 },
   ];
   const quality = { level: 0, good: 0, needGood: 3, justRaised: false, lowStreak: 0, gridFallback: false, glassOff: false };
-  const RES_STEPS = [160, 120, 80, 60];
+  const RES_STEPS = [240, 200, 160, 120, 80, 60];
+  // Upwards (WebGPU only): finer grid while the GPU has room. load = GPU-busy time per frame
+  // (submit -> onSubmittedWorkDone, so an upper bound) / frame budget at the target fps.
+  const RES_UP = [160, 200, 240];
+  const headroom = { load: 1, pending: false, good: 0, ceiling: Infinity, raisedAt: -1e9 };
+  function probeGpu(t0) {
+    if (backend !== 'webgpu' || !gpuDevice || headroom.pending) return;
+    headroom.pending = true;
+    gpuDevice.queue.onSubmittedWorkDone().then(() => {
+      const ms = performance.now() - t0;
+      headroom.load = 0.7 * headroom.load + 0.3 * ms * targetFps() / 1000;
+      headroom.pending = false;
+    }, () => { headroom.pending = false; });
+  }
   // Target for auto quality: the cap outside calm stretches (those seconds are not measured).
   const targetFps = () => {
     const user = settings.fpsLimit > 0 ? settings.fpsLimit : 60;
@@ -361,6 +374,14 @@
 
   function updateQuality(fps) {
     const target = targetFps();
+    // A step up that turns out too heavy goes straight back, and stays the ceiling.
+    if (fps < target * 0.83 && performance.now() - headroom.raisedAt < 8000) {
+      headroom.ceiling = settings.resolution;
+      headroom.raisedAt = -1e9;
+      const back = RES_STEPS.find(r => r < settings.resolution);
+      if (back) { setResolution(back, `Resolutie terug naar ${back} (${headroom.ceiling} was te zwaar)`); return; }
+    }
+    raiseResolution(fps, target);
     if (!settings.autoQuality) {
       quality.level = 0;
     } else if (fps < target * 0.83 && quality.level < QUALITY.length - 1) {
@@ -417,15 +438,34 @@
     quality.lowStreak = 0;
     const next = RES_STEPS.find(r => r < settings.resolution);
     if (!next || lite) return;
+    setResolution(next, `Resolutie automatisch verlaagd naar ${next}`);
+    quality.level = 2;
+  }
+
+  // Few seconds of clear headroom at full quality: one resolution step up (WebGPU).
+  function raiseResolution(fps, target) {
+    if (!settings.autoQuality || settings.eco || backend !== 'webgpu' || quality.level > 0
+        || fps < target * 0.95 || headroom.load > 0.35) { headroom.good = 0; return; }
+    if (++headroom.good < 4) return;
+    headroom.good = 0;
+    const next = RES_UP.find(r => r > settings.resolution && r < headroom.ceiling);
+    if (!next) return;
+    const ny = next * settings.tankHeight;
+    if (Math.round((ny * sim.nx) / sim.ny) > 1536) return;
+    setResolution(next, `Resolutie automatisch verhoogd naar ${next} (GPU heeft ruimte)`);
+    headroom.raisedAt = performance.now();
+    headroom.load = 1;   // measure afresh on the new grid
+  }
+
+  function setResolution(next, msg) {
     const ny = next * settings.tankHeight, nx = Math.max(32, Math.round((ny * sim.nx) / sim.ny));
     settings.resolution = next;
     sim.rescale(nx, ny);
     history.reset();   // undo snapshots belong to the old grid size
     fitCanvas();   // the zoom window is in cells
-    quality.level = 2;
     dashboard.sync();
     ui.sync();
-    ui.setStatus(`Resolutie automatisch verlaagd naar ${next}`);
+    ui.setStatus(msg);
   }
 
   function applyRenderScale() {
@@ -614,6 +654,7 @@
     ui.update();
     sim.pollStats(now);
     if (challenge) { sim.pollZones(now); challenge.update(simDt); }
+    const gpuT0 = performance.now();
     if (!settings.paused) {
       const { substeps, solver } = effective(dt);
       timer.begin('sim');
@@ -627,6 +668,7 @@
       timer.begin('render');
       renderer.render(settings);
       timer.end();
+      if (!settings.paused) probeGpu(gpuT0);
       ui.draw();
     }
     audio.update(elapsed, sim);
