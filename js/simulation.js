@@ -549,6 +549,7 @@ class FluidSim {
   }
 
   clearDiffuse() {
+    if (!this.t) return;   // Zuinig at startup runs before the grid exists
     GLU.clear(this.gl, this.t.diffuse.read);
     GLU.clear(this.gl, this.t.diffuse.write);
   }
