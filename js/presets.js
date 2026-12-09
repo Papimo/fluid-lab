@@ -485,6 +485,45 @@ const PRESETS = {
     };
   },
 
+  // Density tower: oil, honey and water poured in shuffled bands; they sort themselves into
+  // honey at the bottom, water in the middle and oil on top (stir with the mouse to mix again).
+  tower(nx, ny) {
+    const X = f => nx * f, Y = f => ny * f, T = Math.max(2, Math.round(ny * 0.015));
+    const x0 = X(0.36), x1 = X(0.64), y0 = Y(0.06), band = Y(0.09);
+    const mask = new ObstacleMask(nx, ny)
+      .rect(x0 - T, y0 - T, x0, Y(0.9))
+      .rect(x1, y0 - T, x1 + T, Y(0.9))
+      .rect(x0 - T, y0 - T, x1 + T, y0);
+    const order = ['oil', 'honey', 'water', 'oil', 'honey', 'water'];
+    return {
+      mask,
+      fills: order.map((mat, k) => ({ rect: [x0, y0 + k * band, x1, y0 + (k + 1) * band], mat })),
+      faucets: [],
+      drains: [],
+      wave: false,
+    };
+  },
+
+  // Rayleigh-Taylor: heavy honey resting on a plate above water. Click the plate: it slides out
+  // sideways and the honey sinks through the water in mushroom-shaped fingers.
+  layers(nx, ny) {
+    const Y = f => ny * f, yp = Y(0.42), hh = Math.max(1.5, ny * 0.01);
+    return {
+      mask: new ObstacleMask(nx, ny),
+      fills: [
+        { rect: [0, 0, nx, yp - hh - 0.5] },
+        { rect: [0, yp + hh + 0.5, nx, Y(0.68)], mat: 'honey' },
+      ],
+      faucets: [],
+      drains: [],
+      machines: [{
+        type: 'slider', a: { x: nx / 2, y: yp }, b: { x: nx * 1.5 + 4, y: yp },
+        set: { hw: nx / 2 + 2, hh, period: 3, halfStop: true, on: false },
+      }],
+      wave: false,
+    };
+  },
+
   // Cooking pot on a hot plate with the lid ajar: it boils, steams and may boil over.
   pot(nx, ny) {
     const X = f => nx * f, Y = f => ny * f;
@@ -532,6 +571,8 @@ PRESETS.machines.hint = ['Klik op een machine: aan/uit.', 'M2 sluisdeur: klik = 
 PRESETS.dams.hint = ['Klik op sluisdeur M1 of M2 om hem', 'te openen of te sluiten.'];
 PRESETS.cellar.hint = ['Klik op pomp P1: aan/uit.', 'Scrollen op de pomp: sneller/trager.'];
 PRESETS.polder.hint = ['Klik op gemaal P1: aan/uit.', 'Klik op sluisdeur M1: open/dicht.'];
+PRESETS.tower.hint = ['Roer met de muis: de lagen', 'sorteren zich weer op dichtheid.'];
+PRESETS.layers.hint = ['Klik op schuif M1: hij glijdt weg', 'en de honing zakt door het water.'];
 PRESETS.cascade.hint = ['Klik op scheprad M1: aan/uit.'];
 PRESETS.locks.hint = [
   'Klik op een sluisdeur: open/dicht.',

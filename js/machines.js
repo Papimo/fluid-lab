@@ -89,7 +89,15 @@ const Machines = (() => {
           break;
         }
         case 'slider': {
-          if (m.on) m.phase = (m.phase + (2 * Math.PI / m.period) * dt) % (2 * Math.PI);
+          if (m.on) {
+            const prev = m.phase;
+            m.phase = (m.phase + (2 * Math.PI / m.period) * dt) % (2 * Math.PI);
+            // halfStop: one click = one trip (out or back), then it stops.
+            if (m.halfStop && Math.floor(prev / Math.PI) !== Math.floor(m.phase / Math.PI)) {
+              m.phase = prev < Math.PI ? Math.PI : 0;
+              m.on = false;
+            }
+          }
           const t = 0.5 - 0.5 * Math.cos(m.phase);
           const x = m.x0 + (m.x1 - m.x0) * t, y = m.y0 + (m.y1 - m.y0) * t;
           m.vx = dt > 0 ? (x - m.x) / dt : 0;

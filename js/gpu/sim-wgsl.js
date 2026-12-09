@@ -17,6 +17,15 @@
 // (separate, since a buffer may not be both indirect source and writable in one dispatch).
 
 const SIM_WGSL = (() => {
+  // Variable-density pressure solve: fluid cells carry their density in the type code
+  // (1 + 0.1 (rho - 1), stays inside the 0.5..1.5 "fluid" band), faces use 1 / rho.
+  // ?rho=0 = the old constant-density solve with full buoyancy force (for comparison).
+  const RHO_SOLVE = typeof location === 'undefined' || !/[?&]rho=0\b/.test(location.search);
+  const rhoCode = /* wgsl */`
+fn fluidCode(rho: f32) -> f32 { return ${RHO_SOLVE ? '1.0 + 0.1 * (clamp(rho, 0.5, 3.0) - 1.0)' : '1.0'}; }
+fn codeRho(t: f32) -> f32 { return 1.0 + 10.0 * (t - 1.0); }
+`;
+  const BUOY_SUB = RHO_SOLVE ? '0.3' : '1.0';   // remaining sub-cell buoyancy (mixed cells)
   const params = /* wgsl */`
 struct Params {
   grid: vec2i, cap: u32, seed: u32,
@@ -190,7 +199,7 @@ fn w2(t: vec2f, dx: i32, dy: i32) -> f32 {
 
   // Normalise the face velocities, classify the cells, keep the cell sums; clears the
   // accumulators for the next step on the way.
-  const gridPrep = params + machines + /* wgsl */`
+  const gridPrep = params + machines + rhoCode + /* wgsl */`
 @group(0) @binding(1) var<storage, read_write> acc: array<atomic<i32>>;
 @group(0) @binding(2) var<storage, read> obstacle: array<f32>;
 @group(0) @binding(3) var<storage, read_write> velOld: array<vec2f>;
@@ -216,7 +225,7 @@ fn take(k: i32) -> f32 { return f32(atomicExchange(&acc[k], 0)) / SC; }
     let m = machineSDF(cf);
     if (m.d < 0.0) { type_ = 2.0; sv = m.vel; }
     else if (dens > P.fluidThr && sV > 1.2 * dens) { type_ = 2.0; }   // solidified lava
-    else if (dens > P.fluidThr) { type_ = 1.0; }
+    else if (dens > P.fluidThr) { type_ = fluidCode(sR / dens); }
   }
   cells[i] = vec4f(type_, sv.x, rest, sv.y);
   types0[ci(c)] = type_;
@@ -312,14 +321,19 @@ fn typeAt(c: vec2i) -> f32 {
   return types[idx(c)];
 }
 fn fluidT(t: f32) -> bool { return t > 0.5 && t < 1.5; }
-fn neighbours(c: vec2i) -> vec2f {
+// (sum of beta * neighbour p, sum of beta) with beta = 1 / face density: fluid-fluid faces
+// average both densities, air faces (p = 0) use the cell's own, solid faces drop out.
+fn neighbours(c: vec2i, tc: f32) -> vec2f {
   var a = vec2f(0.0);
+  let rc = codeRho(tc);
   var d = array<vec2i, 4>(vec2i(1, 0), vec2i(-1, 0), vec2i(0, 1), vec2i(0, -1));
   for (var k = 0; k < 4; k++) {
     let t = typeAt(c + d[k]);
     if (t > 1.5) { continue; }
-    a.y += 1.0;
-    if (t > 0.5) { a.x += p[idx(c + d[k])]; }
+    if (t > 0.5) {
+      let b = 2.0 / (rc + codeRho(t));
+      a += vec2f(b * p[idx(c + d[k])], b);
+    } else { a.y += 1.0 / rc; }
   }
   return a;
 }
@@ -328,14 +342,15 @@ fn neighbours(c: vec2i) -> vec2f {
   const mgSmooth = /* wgsl */`
 @group(0) @binding(2) var<storage, read_write> p: array<f32>;
 @group(0) @binding(3) var<storage, read> rhs: array<f32>;
-${mgCommon}
+${rhoCode}${mgCommon}
 @compute @workgroup_size(8, 8) fn main(@builtin(global_invocation_id) g: vec3u) {
   let c = vec2i(g.xy);
   if (c.x >= L.size.x || c.y >= L.size.y) { return; }
   let i = idx(c);
-  if (!fluidT(typeAt(c))) { p[i] = 0.0; return; }
+  let tc = typeAt(c);
+  if (!fluidT(tc)) { p[i] = 0.0; return; }
   if (u32((c.x + c.y) & 1) != L.parity) { return; }
-  let nb = neighbours(c);
+  let nb = neighbours(c, tc);
   if (nb.y == 0.0) { p[i] = 0.0; return; }
   let pGS = (nb.x - L.h2 * L.rhsScale * rhs[i]) / nb.y;
   p[i] = mix(p[i], pGS, L.omega);
@@ -348,24 +363,24 @@ ${mgCommon}
 @group(0) @binding(4) var<storage, read_write> cRhs: array<f32>;
 @group(0) @binding(5) var<storage, read_write> cTypes: array<f32>;
 @group(0) @binding(6) var<storage, read_write> cP: array<f32>;
-${mgCommon}
+${rhoCode}${mgCommon}
 @compute @workgroup_size(8, 8) fn main(@builtin(global_invocation_id) g: vec3u) {
   let c = vec2i(g.xy);
   if (c.x >= L.cSize.x || c.y >= L.cSize.y) { return; }
   var r = 0.0;
-  var air = 0; var fluid = 0;
+  var air = 0; var fluid = 0; var code = 0.0;
   for (var k = 0; k < 4; k++) {
     let f = c * 2 + vec2i(k & 1, k >> 1u);
     let t = typeAt(f);
-    if (t < 0.5) { air++; } else if (t < 1.5) { fluid++; }
+    if (t < 0.5) { air++; } else if (t < 1.5) { fluid++; code += t; }
     if (fluidT(t)) {
-      let nb = neighbours(f);
+      let nb = neighbours(f, t);
       r += L.rhsScale * rhs[idx(f)] - (nb.x - nb.y * p[idx(f)]) / L.h2;
     }
   }
   let ci = c.y * L.cSize.x + c.x;
   cRhs[ci] = 0.25 * r;
-  cTypes[ci] = select(select(2.0, 1.0, fluid > 0), 0.0, air > 0);
+  cTypes[ci] = select(select(2.0, code / f32(max(fluid, 1)), fluid > 0), 0.0, air > 0);
   cP[ci] = 0.0;
 }`;
 
@@ -395,7 +410,14 @@ ${mgCommon.replace(/fn neighbours[\s\S]*$/, '')}
 @group(0) @binding(3) var<storage, read> pr: array<f32>;
 @group(0) @binding(4) var<storage, read_write> velNew: array<vec4f>;
 ${gridCommon}
+${rhoCode}
 fn pAt(c: vec2i) -> f32 { if (!inGrid(c)) { return 0.0; } return pr[ci(c)]; }
+// 1 / density at the face between two non-solid cells (air side counts as the fluid's).
+fn faceBeta(A: vec4f, B: vec4f) -> f32 {
+  let ra = select(codeRho(B.x), codeRho(A.x), isFluid(A));
+  let rb = select(ra, codeRho(B.x), isFluid(B));
+  return 2.0 / (ra + rb);
+}
 @compute @workgroup_size(8, 8) fn main(@builtin(global_invocation_id) g: vec3u) {
   let c = vec2i(g.xy);
   if (c.x > P.grid.x || c.y > P.grid.y) { return; }
@@ -406,7 +428,7 @@ fn pAt(c: vec2i) -> f32 { if (!inGrid(c)) { return 0.0; } return pr[ci(c)]; }
     u = select(C.y, Lc.y, isSolid(Lc));
     validU = select(0.0, 1.0, isFluid(Lc) || isFluid(C));
   } else if (isFluid(Lc) || isFluid(C)) {
-    u -= P.dt * (pAt(c) - pAt(c - vec2i(1, 0)));
+    u -= P.dt * faceBeta(Lc, C) * (pAt(c) - pAt(c - vec2i(1, 0)));
     validU = 1.0;
   }
   var v = gv.y; var validV = 0.0;
@@ -414,7 +436,7 @@ fn pAt(c: vec2i) -> f32 { if (!inGrid(c)) { return 0.0; } return pr[ci(c)]; }
     v = select(C.w, Bc.w, isSolid(Bc));
     validV = select(0.0, 1.0, isFluid(Bc) || isFluid(C));
   } else if (isFluid(Bc) || isFluid(C)) {
-    v -= P.dt * (pAt(c) - pAt(c - vec2i(0, 1)));
+    v -= P.dt * faceBeta(Bc, C) * (pAt(c) - pAt(c - vec2i(0, 1)));
     validV = 1.0;
   }
   velNew[fi(c)] = vec4f(u, v, validU, validV);
@@ -558,7 +580,7 @@ fn drained(p: vec2f) -> bool {
     vel.y -= P.gravity * dt;
     if (dens > 0.5 * P.rest) {
       let rp = rhoEff(mat, T);
-      vel.y += clamp(P.gravity * (acc.z / dens - rp) / rp, -P.gravity, P.gravity) * dt;
+      vel.y += ${BUOY_SUB} * clamp(P.gravity * (acc.z / dens - rp) / rp, -P.gravity, P.gravity) * dt;
     }
   }
   vel = pumpForce(pos, vel, dt);

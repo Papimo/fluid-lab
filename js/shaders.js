@@ -18,6 +18,14 @@
 // Rows at or above uRowLimit hold no water (only air), so grid passes stop there.
 
 const SHADERS = (() => {
+  // Variable-density pressure solve (as sim-wgsl.js): fluid cells carry their density in the
+  // type code 1 + 0.1 (rho - 1); faces use 1 / rho. ?rho=0 = old constant-density solve.
+  const RHO_SOLVE = typeof location === 'undefined' || !/[?&]rho=0\b/.test(location.search);
+  const rhoCode = `
+float fluidCode(float rho) { return ${RHO_SOLVE ? '1.0 + 0.1 * (clamp(rho, 0.5, 3.0) - 1.0)' : '1.0'}; }
+float codeRho(float t) { return 1.0 + 10.0 * (t - 1.0); }
+`;
+  const BUOY_SUB = RHO_SOLVE ? '0.3' : '1.0';   // remaining sub-cell buoyancy (mixed cells)
   const header = `#version 300 es
 precision highp float;
 precision highp int;
@@ -306,7 +314,7 @@ void main() {
 
   // Normalise the face velocities (attachment 0 = velOld) and classify the cells
   // (attachment 1 = cells) in one pass.
-  const gridPrepFS = header + machines + `
+  const gridPrepFS = header + machines + rhoCode + `
 uniform sampler2D uAccum;
 uniform sampler2D uDensity;
 uniform sampler2D uObstacle;
@@ -331,7 +339,7 @@ void main() {
   else if (texelFetch(uObstacle, c, 0).r > 0.5) type = 2.0;
   else if (machineSDF(gl_FragCoord.xy, mv) < 0.0) { type = 2.0; sv = mv; }
   else if (dens > uFluidThreshold && acc.a > 1.2 * dens) type = 2.0;   // solidified lava
-  else if (dens > uFluidThreshold) type = 1.0;
+  else if (dens > uFluidThreshold) type = fluidCode(acc.b / dens);
   oCell = vec4(type, sv.x, dens, sv.y);
 }`;
 
@@ -416,7 +424,7 @@ void main() {
   // Level 0 rhs = divergence / dt, so pressure is stored independent of the time step and
   // warm starting survives dt changes. Coarse levels solve for the error of the level above.
   // Types: level 0 uses the cell texture (.x), coarser levels their own type texture.
-  const mgCommon = `
+  const mgCommon = rhoCode + `
 uniform ivec2 uSize;
 uniform int uRowLimit;
 uniform sampler2D uTypes;
@@ -430,15 +438,19 @@ float typeAt(ivec2 c) {
   return texelFetch(uTypes, c, 0).x;
 }
 bool fluidT(float t) { return t > 0.5 && t < 1.5; }
-// Sum of the neighbours' pressure and the number of non-solid neighbours.
-vec2 neighbours(ivec2 c) {
+// (sum of beta * neighbour p, sum of beta), beta = 1 / face density: fluid-fluid faces average
+// both densities, air faces (p = 0) use the cell's own, solid faces drop out.
+vec2 neighbours(ivec2 c, float tc) {
   vec2 acc = vec2(0.0);
+  float rc = codeRho(tc);
   ivec2 d[4] = ivec2[4](ivec2(1, 0), ivec2(-1, 0), ivec2(0, 1), ivec2(0, -1));
   for (int k = 0; k < 4; k++) {
     float t = typeAt(c + d[k]);
     if (t > 1.5) continue;
-    acc.y += 1.0;
-    if (t > 0.5) acc.x += texelFetch(uP, c + d[k], 0).r;
+    if (t > 0.5) {
+      float b = 2.0 / (rc + codeRho(t));
+      acc += vec2(b * texelFetch(uP, c + d[k], 0).r, b);
+    } else acc.y += 1.0 / rc;
   }
   return acc;
 }
@@ -452,9 +464,10 @@ out vec4 o;
 void main() {
   ivec2 c = ivec2(gl_FragCoord.xy);
   float pOld = texelFetch(uP, c, 0).r;
-  if (!fluidT(typeAt(c))) { o = vec4(0.0); return; }
+  float tc = typeAt(c);
+  if (!fluidT(tc)) { o = vec4(0.0); return; }
   if (((c.x + c.y) & 1) != uParity) { o = vec4(pOld, 0.0, 0.0, 0.0); return; }
-  vec2 nb = neighbours(c);
+  vec2 nb = neighbours(c, tc);
   if (nb.y == 0.0) { o = vec4(0.0); return; }
   float pGS = (nb.x - uH2 * uRhsScale * texelFetch(uRhs, c, 0).r) / nb.y;
   o = vec4(mix(pOld, pGS, uOmega), 0.0, 0.0, 0.0);
@@ -468,7 +481,7 @@ layout(location = 0) out vec4 oRhs;
 layout(location = 1) out vec4 oType;
 float residual(ivec2 c, float t) {
   if (!fluidT(t)) return 0.0;
-  vec2 nb = neighbours(c);
+  vec2 nb = neighbours(c, t);
   float p = texelFetch(uP, c, 0).r;
   return uRhsScale * texelFetch(uRhs, c, 0).r - (nb.x - nb.y * p) / uH2;
 }
@@ -476,15 +489,16 @@ void main() {
   ivec2 f0 = ivec2(gl_FragCoord.xy) * 2;
   float r = 0.0;
   int air = 0, fluid = 0;
+  float code = 0.0;
   for (int k = 0; k < 4; k++) {
     ivec2 f = f0 + ivec2(k & 1, k >> 1);
     float t = typeAt(f);
     if (t < 0.5) air++;
-    else if (t < 1.5) fluid++;
+    else if (t < 1.5) { fluid++; code += t; }
     r += residual(f, t);
   }
   oRhs = vec4(0.25 * r, 0.0, 0.0, 0.0);
-  oType = vec4(air > 0 ? 0.0 : (fluid > 0 ? 1.0 : 2.0), 0.0, 0.0, 0.0);
+  oType = vec4(air > 0 ? 0.0 : (fluid > 0 ? code / float(fluid) : 2.0), 0.0, 0.0, 0.0);
 }`;
 
   // Add the coarse-level correction (bilinear) to the fine pressure in fluid cells.
@@ -510,7 +524,7 @@ void main() {
 }`;
 
   // Subtract the pressure gradient; enforce solid velocities; mark valid faces.
-  const projectFS = header + gridCommon + `
+  const projectFS = header + gridCommon + rhoCode + `
 uniform sampler2D uVel;
 uniform sampler2D uP;
 uniform float uDt;
@@ -518,6 +532,12 @@ out vec4 o;
 float pAt(ivec2 c) {
   if (c.x < 0 || c.y < 0 || c.x >= uGrid.x || c.y >= uGrid.y || c.y >= uRowLimit) return 0.0;
   return texelFetch(uP, c, 0).r;
+}
+// 1 / density at the face between two non-solid cells (air side counts as the fluid's).
+float faceBeta(vec4 A, vec4 B) {
+  float ra = isFluid(A) ? codeRho(A.x) : codeRho(B.x);
+  float rb = isFluid(B) ? codeRho(B.x) : ra;
+  return 2.0 / (ra + rb);
 }
 void main() {
   ivec2 c = ivec2(gl_FragCoord.xy);
@@ -531,7 +551,7 @@ void main() {
     u = isSolid(L) ? L.y : C.y;
     validU = (isFluid(L) || isFluid(C)) ? 1.0 : 0.0;
   } else if (isFluid(L) || isFluid(C)) {
-    u -= uDt * (pAt(c) - pAt(c - ivec2(1, 0)));
+    u -= uDt * faceBeta(L, C) * (pAt(c) - pAt(c - ivec2(1, 0)));
     validU = 1.0;
   }
 
@@ -540,7 +560,7 @@ void main() {
     v = isSolid(B) ? B.w : C.w;
     validV = (isFluid(B) || isFluid(C)) ? 1.0 : 0.0;
   } else if (isFluid(B) || isFluid(C)) {
-    v -= uDt * (pAt(c) - pAt(c - ivec2(0, 1)));
+    v -= uDt * faceBeta(B, C) * (pAt(c) - pAt(c - ivec2(0, 1)));
     validV = 1.0;
   }
   o = vec4(u, v, validU, validV);
@@ -743,7 +763,7 @@ void main() {
     // Buoyancy against the surrounding mix: heavier sinks, lighter or warmer rises.
     if (dens > 0.5 * uRestDensity) {
       float rp = rhoEff(mat, T);
-      vel.y += clamp(uGravity * (acc.b / dens - rp) / rp, -uGravity, uGravity) * uDt;
+      vel.y += ${BUOY_SUB} * clamp(uGravity * (acc.b / dens - rp) / rp, -uGravity, uGravity) * uDt;
     }
   }
   vel = pumpForce(pos, vel, uDt);
