@@ -1,0 +1,346 @@
+<!doctype html>
+<html lang="nl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Water Lab</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body class="lab">
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="i-push" viewBox="0 0 24 24"><path d="M8 12V5.5a1.5 1.5 0 0 1 3 0V11M11 10.5V4a1.5 1.5 0 0 1 3 0v6.5M14 10.5V5.5a1.5 1.5 0 0 1 3 0V12M17 11.5V9a1.5 1.5 0 0 1 3 0v5a7 7 0 0 1-7 7h-1.2a6 6 0 0 1-4.9-2.6L4.2 14.6a1.5 1.5 0 0 1 2.3-1.9L8 14.3"/></symbol>
+    <symbol id="i-faucet" viewBox="0 0 24 24"><path d="M3 8h9a5 5 0 0 1 5 5v1.5M7 8V5M4.5 5h5"/><path d="M17 17.2s-1.6 1.8-1.6 2.9a1.6 1.6 0 0 0 3.2 0c0-1.1-1.6-2.9-1.6-2.9z"/></symbol>
+    <symbol id="i-wall" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="1.5"/><path d="M3 12h18M9 5v7M15 12v7"/></symbol>
+    <symbol id="i-erase" viewBox="0 0 24 24"><path d="M20 20H9l-5-5a2 2 0 0 1 0-2.8l8.2-8.2a2 2 0 0 1 2.8 0l4 4a2 2 0 0 1 0 2.8L12.5 20M7.5 10.5l6 6"/></symbol>
+    <symbol id="i-drain" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M7.5 9.5h9M6.5 12.5h11M8 15.5h8"/></symbol>
+    <symbol id="i-drop" viewBox="0 0 24 24"><path d="M12 3s-6 6.5-6 11a6 6 0 0 0 12 0c0-4.5-6-11-6-11z"/></symbol>
+    <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7" stroke-dasharray="3.2 2.3" stroke-width="3.4"/><circle cx="12" cy="12" r="5.2"/><circle cx="12" cy="12" r="1.8"/></symbol>
+    <symbol id="i-flame" viewBox="0 0 24 24"><path d="M12 3c1 3 5 5.2 5 10a5 5 0 0 1-10 0c0-2 .9-3.6 2-4.6 0 2 1 3.1 2 3.1 0-3-1.2-5.2 1-8.5z"/></symbol>
+    <symbol id="i-oil" viewBox="0 0 24 24"><rect x="6" y="3" width="12" height="18" rx="2"/><path d="M6 8h12M6 16h12"/></symbol>
+    <symbol id="i-honey" viewBox="0 0 24 24"><path d="M8 4h8v3H8zM7 7h10l.8 2.2A3 3 0 0 1 18 10.3V18a3 3 0 0 1-3 3H9a3 3 0 0 1-3-3v-7.7a3 3 0 0 1 .2-1.1z"/><path d="M9 13h6"/></symbol>
+    <symbol id="i-lava" viewBox="0 0 24 24"><path d="M2.5 20.5l5.5-9h2.5l1.5-2 1.5 2H16l5.5 9z"/><path d="M10 6.5L9 4M14 6.5l1-2.5M12 5.5V2.5"/></symbol>
+    <symbol id="i-sand" viewBox="0 0 24 24"><path d="M6.5 3h11M6.5 21h11M8 3c0 5 8 6 8 9s-8 4-8 9M16 3c0 5-8 6-8 9s8 4 8 9"/></symbol>
+    <symbol id="i-pause" viewBox="0 0 24 24"><path d="M8.5 5v14M15.5 5v14"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.5l12 7.5-12 7.5z"/></symbol>
+    <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14L4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></symbol>
+    <symbol id="i-redo" viewBox="0 0 24 24"><path d="M15 14l5-5-5-5M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></symbol>
+    <symbol id="i-restart" viewBox="0 0 24 24"><path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1L3.5 8.5M3.5 3.5v5h5"/></symbol>
+    <symbol id="i-broom" viewBox="0 0 24 24"><path d="M19.5 3.5l-7 7M10 9l5 5M9.2 9.8l-5.7 3.4 7.3 7.3 3.4-5.7zM6.5 15l2.5 2.5"/></symbol>
+    <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></symbol>
+    <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+    <symbol id="i-sound" viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/></symbol>
+    <symbol id="i-gauge" viewBox="0 0 24 24"><path d="M3.5 17.5a8.5 8.5 0 1 1 17 0"/><path d="M12 17.5l4-5"/></symbol>
+    <symbol id="i-layers" viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/></symbol>
+    <symbol id="i-atom" viewBox="0 0 24 24"><circle cx="12" cy="12" r="1.6"/><ellipse cx="12" cy="12" rx="10" ry="4"/><ellipse cx="12" cy="12" rx="10" ry="4" transform="rotate(60 12 12)"/><ellipse cx="12" cy="12" rx="10" ry="4" transform="rotate(-60 12 12)"/></symbol>
+    <symbol id="i-wave" viewBox="0 0 24 24"><path d="M2 10c2.5-3 5-3 7.5 0s5 3 7.5 0 3.5-2 5-1M2 16c2.5-3 5-3 7.5 0s5 3 7.5 0 3.5-2 5-1"/></symbol>
+    <symbol id="i-cube" viewBox="0 0 24 24"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9zM12 12l8-4.5M12 12v9M12 12L4 7.5"/></symbol>
+    <symbol id="i-free" viewBox="0 0 24 24"><path d="M3.5 17c3-7 5.5 2 8.5-4.5S17 9 20.5 5"/></symbol>
+    <symbol id="i-line" viewBox="0 0 24 24"><path d="M5 19L19 5"/><circle cx="5" cy="19" r="1.5"/><circle cx="19" cy="5" r="1.5"/></symbol>
+    <symbol id="i-rect" viewBox="0 0 24 24"><rect x="4" y="6" width="16" height="12" rx="1"/></symbol>
+    <symbol id="i-circle" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/></symbol>
+    <symbol id="i-ramp" viewBox="0 0 24 24"><path d="M3 19h18V6z"/></symbol>
+    <symbol id="i-grid" viewBox="0 0 24 24"><path d="M4 4h.01M10 4h.01M16 4h.01M4 10h.01M10 10h.01M16 10h.01M4 16h.01M10 16h.01M16 16h.01M20 4h.01M20 10h.01M20 16h.01M4 20h.01M10 20h.01M16 20h.01M20 20h.01" stroke-width="2.6"/></symbol>
+    <symbol id="i-zin" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M20 20l-4.8-4.8M7.5 10.5h6M10.5 7.5v6"/></symbol>
+    <symbol id="i-zout" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M20 20l-4.8-4.8M7.5 10.5h6"/></symbol>
+    <symbol id="i-fit" viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></symbol>
+    <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="0.8"/></symbol>
+    <symbol id="i-chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></symbol>
+    <symbol id="i-thermo" viewBox="0 0 24 24"><path d="M14 14.8V5a2 2 0 0 0-4 0v9.8a4 4 0 1 0 4 0z"/></symbol>
+    <symbol id="i-palette" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18c1 0 1.5-.8 1.5-1.5 0-1.2-1-1.5-1-2.5s.8-2 2-2H17a4 4 0 0 0 4-4c0-4.4-4-8-9-8z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10.5" cy="7" r="1"/><circle cx="15" cy="7.5" r="1"/></symbol>
+    <symbol id="i-flow" viewBox="0 0 24 24"><path d="M3 7h12l-3-3M3 7l0 0M21 17H9l3 3M3 12h14"/></symbol>
+    <symbol id="i-dots" viewBox="0 0 24 24"><circle cx="6" cy="8" r="1.4"/><circle cx="12" cy="6" r="1.4"/><circle cx="17" cy="10" r="1.4"/><circle cx="8" cy="15" r="1.4"/><circle cx="14" cy="14" r="1.4"/><circle cx="18" cy="17" r="1.4"/><circle cx="10" cy="20" r="1.4"/></symbol>
+    <symbol id="i-snow" viewBox="0 0 24 24"><path d="M12 2.5v19M4 7l16 10M20 7L4 17M9.5 4.5L12 7l2.5-2.5M9.5 19.5L12 17l2.5 2.5"/></symbol>
+    <symbol id="i-wheel" viewBox="0 0 24 24"><circle cx="12" cy="12" r="2"/><path d="M12 3v7M12 14v7M3 12h7M14 12h7M5.6 5.6l5 5M13.4 13.4l5 5M18.4 5.6l-5 5M10.6 13.4l-5 5"/></symbol>
+    <symbol id="i-pump" viewBox="0 0 24 24"><path d="M4 8l4 4-4 4M10 8l4 4-4 4M16 8l4 4-4 4"/></symbol>
+    <symbol id="i-gate" viewBox="0 0 24 24"><path d="M5 3v18M19 3v18M5 7h14M8 7v9h8V7"/></symbol>
+    <symbol id="i-keyboard" viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6 10h.01M9 10h.01M12 10h.01M15 10h.01M18 10h.01M7 14h10"/></symbol>
+  </svg>
+  <!-- The field fills the window; small glass panels float over its edges. -->
+  <div id="stage">
+    <canvas id="gl"></canvas>
+    <canvas id="overlay"></canvas>
+  </div>
+
+  <!-- Settings sheet (right, foldable): everything that is not used all the time. -->
+  <aside id="panel" class="glass">
+    <div class="sheet-hd">Instellingen <button data-action="sidebar" class="ib" title="Instellingen verbergen"><svg class="ic"><use href="#i-x"/></svg></button></div>
+    <div class="panel-body">
+      <details class="sec" open>
+        <summary><svg class="ic"><use href="#i-eye"/></svg>Weergave<svg class="ic chev"><use href="#i-chev"/></svg></summary>
+        <div class="c">
+          <div class="opt">Modus <kbd>V</kbd></div>
+          <div class="seg">
+            <button data-setting="view" data-value="water">Water</button>
+            <button data-setting="view" data-value="particles">Deeltjes</button>
+          </div>
+          <div class="opt" data-requires="gpu" title="2D: zijaanzicht. Aquarium: dezelfde simulatie in een glazen bak met diepte">Aanzicht <kbd>A</kbd></div>
+          <div class="seg" data-requires="gpu">
+            <button data-setting="view3d" data-value="2d">2D</button>
+            <button data-setting="view3d" data-value="aquarium">Aquarium</button>
+          </div>
+          <div class="c" data-for-view="aquarium">
+            <label class="sl"><span>Draaien</span><output data-for="aqYaw"></output><input type="range" data-setting="aqYaw" min="-180" max="180" step="1"></label>
+            <label class="sl"><span>Kantelen</span><output data-for="aqPitch"></output><input type="range" data-setting="aqPitch" min="0" max="80" step="1"></label>
+            <label class="sl"><span>Zoom</span><output data-for="aqZoom"></output><input type="range" data-setting="aqZoom" min="0.5" max="3" step="0.05"></label>
+            <label class="sl"><span>Diepte bak</span><output data-for="aqDepth"></output><input type="range" data-setting="aqDepth" min="0.1" max="0.8" step="0.05"></label>
+            <p class="hint">Alt + slepen of middelste muisknop: camera draaien. Scrollen: zoomen.</p>
+          </div>
+          <div class="opt" data-requires="gpu" title="Kleurt de vloeistof naar snelheid, druk of temperatuur">Kleurkaart <kbd>H</kbd></div>
+          <div class="seg" data-requires="gpu">
+            <button data-setting="heatmap" data-value="off">Uit</button>
+            <button data-setting="heatmap" data-value="speed">Snelheid</button>
+            <button data-setting="heatmap" data-value="pressure">Druk</button>
+            <button data-setting="heatmap" data-value="temp">°C</button>
+          </div>
+          <div class="opt" data-requires="spray">Spatten &amp; schuim</div>
+          <div class="seg" data-requires="spray">
+            <button data-setting="spray" data-value="0" data-type="number">Uit</button>
+            <button data-setting="spray" data-value="1" data-type="number">Weinig</button>
+            <button data-setting="spray" data-value="2" data-type="number">Veel</button>
+          </div>
+          <label class="opt" data-requires="flow" title="Pijlen: richting en snelheid. Kleur: blauw = draait linksom, oranje = rechtsom">Stroming tonen <kbd>F</kbd><input type="checkbox" class="sw" data-setting="flow"></label>
+          <label class="opt" title="Glazen panelen (wazige achtergrond). Uit: effen panelen, lichter voor zwakke GPU's">Glas-effect<button data-action="glass" class="sw" aria-label="Glas-effect"></button></label>
+        </div>
+      </details>
+
+      <details class="sec" open>
+        <summary><svg class="ic"><use href="#i-wave"/></svg>Kranen &amp; golven<svg class="ic chev"><use href="#i-chev"/></svg></summary>
+        <div class="c">
+          <label class="opt">Kranen open <kbd>K</kbd><input type="checkbox" class="sw" data-setting="faucetsOn"></label>
+          <label class="sl"><span>Snelheid (m/s)</span><output data-for="flowSpeed"></output><input type="range" data-setting="flowSpeed" min="0.5" max="6" step="0.1"></label>
+          <label class="sl"><span>Breedte (m)</span><output data-for="flowWidth"></output><input type="range" data-setting="flowWidth" min="0.04" max="0.5" step="0.01"></label>
+          <label class="opt">Golfschot aan <kbd>W</kbd><input type="checkbox" class="sw" data-setting="waveOn"></label>
+          <label class="sl"><span>Slag (m)</span><output data-for="waveStroke"></output><input type="range" data-setting="waveStroke" min="0.05" max="0.6" step="0.01"></label>
+          <label class="sl"><span>Periode (s)</span><output data-for="wavePeriod"></output><input type="range" data-setting="wavePeriod" min="0.6" max="4" step="0.05"></label>
+        </div>
+      </details>
+
+      <details class="sec">
+        <summary><svg class="ic"><use href="#i-broom"/></svg>Opruimen<svg class="ic chev"><use href="#i-chev"/></svg></summary>
+        <div class="c">
+          <div class="tools">
+            <button data-action="clearWater">Water</button>
+            <button data-action="clearObstacles">Obstakels</button>
+            <button data-action="clearFaucets">Kranen</button>
+            <button data-action="clearDrains">Afvoeren</button>
+            <button data-action="clearHeaters" data-requires="gpu">Warmte</button>
+            <button data-action="clearMachines" data-requires="machines">Machines</button>
+          </div>
+        </div>
+      </details>
+
+      <details class="sec">
+        <summary><svg class="ic"><use href="#i-sound"/></svg>Geluid<svg class="ic chev"><use href="#i-chev"/></svg></summary>
+        <div class="c">
+          <label class="opt" title="Geluid van stromen, gieten, klotsen, spatten en koken">Geluid aan <kbd>M</kbd><input type="checkbox" class="sw" data-setting="soundOn"></label>
+          <label class="sl"><span>Volume</span><output data-for="volume"></output><input type="range" data-setting="volume" min="0" max="1" step="0.05"></label>
+          <p class="hint">Per geluid (0 = uit):</p>
+          <label class="sl" title="Ruisen van snel stromend water"><span>Stromen</span><output data-for="sndFlow"></output><input type="range" data-setting="sndFlow" min="0" max="1" step="0.05"></label>
+          <label class="sl" title="Sissen van lopende kranen"><span>Kranen</span><output data-for="sndPour"></output><input type="range" data-setting="sndPour" min="0" max="1" step="0.05"></label>
+          <label class="sl" title="Klotsen van de golfmaker en duwen met de hand"><span>Klotsen</span><output data-for="sndSlosh"></output><input type="range" data-setting="sndSlosh" min="0" max="1" step="0.05"></label>
+          <label class="sl" title="Korte plonzen als veel water ineens hard beweegt"><span>Spatten</span><output data-for="sndSplash"></output><input type="range" data-setting="sndSplash" min="0" max="1" step="0.05"></label>
+          <label class="sl" title="Knetteren van kokend water"><span>Koken</span><output data-for="sndBoil"></output><input type="range" data-setting="sndBoil" min="0" max="1" step="0.05"></label>
+          <label class="sl" title="Druppels en belletjes"><span>Druppels</span><output data-for="sndDrops"></output><input type="range" data-setting="sndDrops" min="0" max="1" step="0.05"></label>
+        </div>
+      </details>
+
+      <details class="sec">
+        <summary><svg class="ic"><use href="#i-atom"/></svg>Natuurkunde &amp; kwaliteit<svg class="ic chev"><use href="#i-chev"/></svg></summary>
+        <div class="c">
+          <label class="sl"><span>Zwaartekracht (m/s²)</span><output data-for="gravity"></output><input type="range" data-setting="gravity" min="0" max="20" step="0.1"></label>
+          <label class="sl" title="Lager = meer PIC-demping, voelt stroperiger"><span>Levendigheid</span><output data-for="flip"></output><input type="range" data-setting="flip" min="0" max="0.99" step="0.01"></label>
+          <label class="sl" data-requires="gpu" title="Multigrid V-cycli per substap: meer = steviger, onsamendrukbaarder water, maar zwaarder"><span>Drukcycli</span><output data-for="pressureCycles"></output><input type="range" data-setting="pressureCycles" min="1" max="4" step="1"></label>
+          <label class="sl" data-requires="cpu" title="Meer iteraties = beter onsamendrukbaar, maar zwaarder"><span>Drukiteraties</span><output data-for="pressureIters"></output><input type="range" data-setting="pressureIters" min="5" max="120" step="1"></label>
+          <label class="sl"><span>Substappen</span><output data-for="substeps"></output><input type="range" data-setting="substeps" min="1" max="6" step="1"></label>
+          <div class="opt">Resolutie</div>
+          <div class="seg">
+            <button data-setting="resolution" data-value="80" data-type="number">Laag</button>
+            <button data-setting="resolution" data-value="120" data-type="number">Normaal</button>
+            <button data-setting="resolution" data-value="160" data-type="number">Hoog</button>
+          </div>
+          <div class="opt" title="Bak 1×, 2× of 3× zo breed als het scherm (het scenario kiest een standaard). Breder = meer rekenwerk; zoom met de knoppen onderin">Bakbreedte</div>
+          <div class="seg">
+            <button data-setting="tankWidth" data-value="1" data-type="number">1×</button>
+            <button data-setting="tankWidth" data-value="2" data-type="number">2×</button>
+            <button data-setting="tankWidth" data-value="3" data-type="number">3×</button>
+          </div>
+          <div class="opt" title="Bak 1×, 2× of 3× zo hoog (3, 6 of 9 m) met even veel detail per meter. Hoger = meer ruimte voor golven en vallend water, maar meer rekenwerk; zoom met de knoppen onderin">Bakhoogte</div>
+          <div class="seg">
+            <button data-setting="tankHeight" data-value="1" data-type="number">1×</button>
+            <button data-setting="tankHeight" data-value="2" data-type="number">2×</button>
+            <button data-setting="tankHeight" data-value="3" data-type="number">3×</button>
+          </div>
+          <div class="opt" data-requires="gpu" title="Mooi: water uit de deeltjes (gladder). Snel: water uit het rooster (4–15% sneller, iets ruwer)">Watertekening</div>
+          <div class="seg" data-requires="gpu">
+            <button data-setting="waterRender" data-value="particles">Mooi</button>
+            <button data-setting="waterRender" data-value="grid">Snel</button>
+          </div>
+        </div>
+      </details>
+
+      <details class="sec">
+        <summary><svg class="ic"><use href="#i-gauge"/></svg>Prestaties<svg class="ic chev"><use href="#i-chev"/></svg></summary>
+        <div class="c">
+          <label class="opt" title="Spaart energie: max. 30 fps (10 als het water stilstaat), geen glas-effect en spatwater, lagere tekenresolutie">Zuinig<input type="checkbox" class="sw" data-setting="eco"></label>
+          <label class="opt" title="Verlaagt tekenresolutie, substappen en drukcycli als de fps onder het doel zakt; is dat niet genoeg, dan gaat de roosterresolutie omlaag (het water blijft behouden)">Automatische kwaliteit<input type="checkbox" class="sw" data-setting="autoQuality"></label>
+          <div class="tools">
+            <button data-action="dash" title="Prestatiedashboard tonen/verbergen (D)"><svg class="ic"><use href="#i-gauge"/></svg>Dashboard</button>
+            <button data-action="measure" title="Meet 10 s fps en beeldtijd en zet de metingen (met GPU, rooster en deeltjes) op het klembord"><svg class="ic"><use href="#i-gauge"/></svg><span>Meet 10 s</span></button>
+          </div>
+          <div class="opt" title="WebGPU: rekent met compute shaders (snelst, nieuw). WebGL: de vertrouwde versie. Licht: rekent op de CPU. Wat ontbreekt valt vanzelf terug naar de volgende (herlaadt de pagina)">Rekenkern</div>
+          <div class="seg">
+            <button data-backend="webgpu">WebGPU</button><button data-backend="webgl">WebGL</button><button data-backend="lite">Licht</button>
+          </div>
+          <div id="dash-slot"></div>
+        </div>
+      </details>
+
+      <div id="info"></div>
+    </div>
+  </aside>
+
+  <!-- Floating glass panels. #topbar only groups them (it has no box of its own). -->
+  <div id="topbar">
+    <div class="lab-top">
+      <div class="glass lab-brand">
+        <span class="dot"></span>Water Lab
+        <button class="scn" data-action="presets" title="Scenario kiezen"><svg class="ic"><use href="#i-layers"/></svg><span id="scn-name">Zee</span><svg class="ic chev"><use href="#i-chev"/></svg></button>
+      </div>
+
+      <!-- Options of the active tool and fluid. -->
+      <div class="glass lab-ctx">
+        <div class="grp" data-for-tools="wall erase">
+          <button data-shape="free" class="ib" title="Vrij tekenen"><svg class="ic"><use href="#i-free"/></svg></button>
+          <button data-shape="line" class="ib" title="Rechte lijn: slepen van begin naar eind"><svg class="ic"><use href="#i-line"/></svg></button>
+          <button data-shape="rect" class="ib" title="Rechthoek: slepen van hoek naar hoek"><svg class="ic"><use href="#i-rect"/></svg></button>
+          <button data-shape="circle" class="ib" title="Cirkel: slepen vanuit het midden"><svg class="ic"><use href="#i-circle"/></svg></button>
+          <button data-shape="ramp" class="ib" title="Helling: slepen van laag naar hoog punt"><svg class="ic"><use href="#i-ramp"/></svg></button>
+        </div>
+        <div class="grp" data-for-tools="machine" title="Klik op een machine: aan/uit. Slepen: verplaatsen (een schot duwt dan het water weg). Rechtsklik: verwijderen">
+          <button data-machine="wheel" class="ib" title="Scheprad: klik of sleep vanuit het midden (straal)"><svg class="ic"><use href="#i-wheel"/></svg></button>
+          <button data-machine="pump" class="ib" title="Pomp: sleep in de pomprichting"><svg class="ic"><use href="#i-pump"/></svg></button>
+          <button data-machine="gate" class="ib" title="Sluisdeur: sleep de hoogte, of klik: van klikpunt tot bodem"><svg class="ic"><use href="#i-gate"/></svg></button>
+          <button data-machine="slider" class="ib" title="Schuif: sleep het traject van de schuif"><svg class="ic"><use href="#i-flow"/></svg></button>
+          <button data-machine="plate" class="ib" title="Schot: klik voor een rechtop staand schot, slepen voor een rechthoek. Sleep het daarna door het water"><svg class="ic"><use href="#i-oil"/></svg></button>
+          <button data-action="machinesOn" class="txt" title="Alle machines aan">Alles aan</button>
+          <button data-action="machinesOff" class="txt" title="Alle machines uit">Alles uit</button>
+        </div>
+        <div class="grp" data-for-tools="heat">
+          <button data-heat="hot" class="txt" title="Verwarmt tot 90 °C: warm water stijgt op"><svg class="ic"><use href="#i-flame"/></svg>Warm</button>
+          <button data-heat="boil" class="txt" title="Verwarmt tot 150 °C: water kookt weg als stoom"><svg class="ic"><use href="#i-thermo"/></svg>Kokend</button>
+          <button data-heat="cold" class="txt" title="Koelt tot 0 °C: koud water zakt"><svg class="ic"><use href="#i-snow"/></svg>Koud</button>
+        </div>
+        <div class="grp seg" data-for-tools="wall erase water machine" title="Raster om op te klikken">
+          <svg class="ic lead"><use href="#i-grid"/></svg>
+          <button data-setting="snap" data-value="0" data-type="number">Uit</button>
+          <button data-setting="snap" data-value="2" data-type="number">2</button>
+          <button data-setting="snap" data-value="4" data-type="number">4</button>
+          <button data-setting="snap" data-value="8" data-type="number">8</button>
+        </div>
+        <label>Penseel <input type="range" data-setting="brushSize" min="1" max="14" step="0.5"><output data-for="brushSize"></output></label>
+        <span class="sep" data-requires="gpu"></span>
+        <div class="fluids" data-requires="gpu" title="Vloeistof voor nieuwe kranen en voor gieten">
+          <button data-fluid="water" title="Water" style="color:#4fb3ff"><i></i></button>
+          <button data-fluid="oil" title="Olie: lichter dan water, drijft" style="color:#dcb833"><i></i></button>
+          <button data-fluid="honey" title="Honing: zwaar en stroperig" style="color:#cc700d"><i></i></button>
+          <button data-fluid="lava" title="Lava: 1150 °C, koelt af, stolt tot rots en laat water koken" style="color:#ff6a1a"><i></i></button>
+          <button data-fluid="sand" title="Zand: zinkt, vormt hopen, snel water neemt het mee" style="color:#d1b375"><i></i></button>
+        </div>
+        <div class="grp" data-requires="gpu">
+          <label data-for-fluid="water" title="Geldt voor al het water in de bak">Stroperig <input type="range" data-setting="viscWater" min="0" max="1" step="0.05"><output data-for="viscWater"></output></label>
+          <label data-for-fluid="oil" title="Geldt voor alle olie in de bak">Stroperig <input type="range" data-setting="viscOil" min="0" max="1" step="0.05"><output data-for="viscOil"></output></label>
+          <label data-for-fluid="honey" title="Geldt voor alle honing in de bak">Stroperig <input type="range" data-setting="viscHoney" min="0" max="1" step="0.05"><output data-for="viscHoney"></output></label>
+          <label data-for-fluid="lava" title="Hete lava; afkoelende lava wordt vanzelf dikker en stolt onder 500 °C">Stroperig <input type="range" data-setting="viscLava" min="0" max="1" step="0.05"><output data-for="viscLava"></output></label>
+          <label data-for-fluid="water oil honey sand" title="Temperatuur van nieuwe vloeistof">°C <input type="range" data-setting="fluidTemp" min="0" max="100" step="1"><output data-for="fluidTemp"></output></label>
+        </div>
+      </div>
+    </div>
+
+    <div id="presets" class="glass" hidden>
+      <button data-preset="sea">Zee</button>
+      <button data-preset="faucet">Kraan</button>
+      <button data-preset="dam">Dambreuk</button>
+      <button data-preset="machines" data-requires="machines">Machines</button>
+      <button data-preset="waterfall">Waterval</button>
+      <button data-preset="fountain" data-requires="machines">Fontein</button>
+      <button data-preset="siphon" title="Een gevulde buis voert water over de muur naar de lage kant">Hevel</button>
+      <button data-preset="oil" data-requires="gpu">Olie &amp; water</button>
+      <button data-preset="honey" data-requires="gpu">Honing</button>
+      <button data-preset="lava" data-requires="gpu">Vulkaan</button>
+      <button data-preset="hourglass" data-requires="gpu">Zandloper</button>
+      <button data-preset="convection" data-requires="gpu" title="Warme plaat onder, koude plaat boven: het water gaat rondstromen">Convectie</button>
+      <div class="scn-row" data-requires="machines"><button data-preset="dams" title="Drie bekkens met sluisdeuren (bak 2× breed)">Dammen</button><button data-goal="dams" class="goal" data-requires="gpu" title="Met opdracht"><svg class="ic"><use href="#i-target"/></svg></button></div>
+      <div class="scn-row"><button data-preset="island" title="De zee stijgt: houd het eiland droog">Eiland</button><button data-goal="island" class="goal" data-requires="gpu" title="Met opdracht"><svg class="ic"><use href="#i-target"/></svg></button></div>
+      <div class="scn-row" data-requires="machines"><button data-preset="cellar" title="Regen loopt de kelder in; een pomp haalt het eruit">Kelder</button><button data-goal="cellar" class="goal" data-requires="gpu" title="Met opdracht"><svg class="ic"><use href="#i-target"/></svg></button></div>
+      <div class="scn-row" data-requires="machines"><button data-preset="polder" title="Gemaal en sluis houden de polder op peil (bak 2× breed)">Polder</button><button data-goal="polder" class="goal" data-requires="gpu" title="Met opdracht"><svg class="ic"><use href="#i-target"/></svg></button></div>
+      <button data-preset="empty">Leeg</button>
+    </div>
+
+    <!-- Tool rail (left). -->
+    <nav class="glass lab-rail">
+      <button data-tool="push" data-label="Duwen" title="Duwen: sleep door het water (1)"><svg class="ic"><use href="#i-push"/></svg><kbd>1</kbd></button>
+      <button data-tool="faucet" data-label="Kraan" title="Kraan: klik plaatst, slepen richt. Sleep een kraan om te verplaatsen, scroll om te draaien. Rechtsklik: verwijderen (2)"><svg class="ic"><use href="#i-faucet"/></svg><kbd>2</kbd></button>
+      <button data-tool="wall" data-label="Obstakel" title="Obstakels tekenen (3)"><svg class="ic"><use href="#i-wall"/></svg><kbd>3</kbd></button>
+      <button data-tool="erase" data-label="Gum" title="Obstakels uitgummen (4)"><svg class="ic"><use href="#i-erase"/></svg><kbd>4</kbd></button>
+      <button data-tool="drain" data-label="Afvoer" title="Afvoer: klik plaatst. Rechtsklik: verwijderen (5)"><svg class="ic"><use href="#i-drain"/></svg><kbd>5</kbd></button>
+      <button data-tool="water" data-label="Gieten" title="Vloeistof: klik geeft een klodder, slepen vult een rechthoek (6)"><svg class="ic"><use href="#i-drop"/></svg><kbd>6</kbd></button>
+      <button data-tool="machine" data-requires="machines" data-label="Machine" title="Machines plaatsen; klik op een machine: aan/uit (7)"><svg class="ic"><use href="#i-gear"/></svg><kbd>7</kbd></button>
+      <button data-tool="heat" data-requires="gpu" data-label="Warmte" title="Warmtebron: klik plaatst, slepen verplaatst. Rechtsklik: verwijderen (8)"><svg class="ic"><use href="#i-flame"/></svg><kbd>8</kbd></button>
+      <hr>
+      <button data-action="sidebar" data-label="Instellingen" title="Instellingen tonen/verbergen"><svg class="ic"><use href="#i-sliders"/></svg></button>
+    </nav>
+
+    <!-- Playback (bottom). -->
+    <div class="glass lab-play">
+      <button data-action="pause" class="ib" title="Pauze (spatie)"><svg class="ic i-pause"><use href="#i-pause"/></svg><svg class="ic i-play"><use href="#i-play"/></svg></button>
+      <button data-action="undo" class="ib" title="Ongedaan maken (Ctrl+Z)"><svg class="ic"><use href="#i-undo"/></svg></button>
+      <button data-action="redo" class="ib" title="Opnieuw (Ctrl+Y)"><svg class="ic"><use href="#i-redo"/></svg></button>
+      <button data-action="reset" class="ib" title="Scenario opnieuw beginnen (R)"><svg class="ic"><use href="#i-restart"/></svg></button>
+      <button data-action="clean" class="ib" title="Schone bak: water, obstakels, kranen, afvoeren, warmte en machines weg (ongedaan maken herstelt de bouwsels)"><svg class="ic"><use href="#i-broom"/></svg></button>
+      <span class="zoom" data-for-view="2d">
+        <button data-action="zoomOut" class="ib" title="Uitzoomen (−)"><svg class="ic"><use href="#i-zout"/></svg></button>
+        <button data-action="zoomFit" class="ib" title="Hele bak / bakhoogte passend (0)"><svg class="ic"><use href="#i-fit"/></svg></button>
+        <button data-action="zoomIn" class="ib" title="Inzoomen (+)"><svg class="ic"><use href="#i-zin"/></svg></button>
+        <span class="pan">
+          <button data-action="panLeft" class="ib" title="Schuif naar links (←)"><svg class="ic" style="transform:rotate(90deg)"><use href="#i-chev"/></svg></button>
+          <button data-action="panUp" class="ib y" title="Schuif omhoog (↑)"><svg class="ic" style="transform:rotate(180deg)"><use href="#i-chev"/></svg></button>
+          <button data-action="panDown" class="ib y" title="Schuif omlaag (↓)"><svg class="ic"><use href="#i-chev"/></svg></button>
+          <button data-action="panRight" class="ib" title="Schuif naar rechts (→)"><svg class="ic" style="transform:rotate(-90deg)"><use href="#i-chev"/></svg></button>
+        </span>
+      </span>
+      <span class="fps"><span id="fps">– fps</span><span id="status"></span></span>
+    </div>
+
+    <div id="legend" class="glass" hidden>
+      <span id="legend-title"></span>
+      <div class="legend-scale">
+        <div class="legend-bar"></div>
+        <div class="legend-labels"><span></span><span></span><span></span></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="error" hidden></div>
+
+  <script src="js/glutil.js"></script>
+  <script src="js/mat4.js"></script>
+  <script src="js/views.js"></script>
+  <script src="js/shaders.js"></script>
+  <script src="js/machines.js"></script>
+  <script src="js/simulation.js"></script>
+  <script src="js/gpu/sim-wgsl.js"></script>
+  <script src="js/gpu/sim-gpu.js"></script>
+  <script src="js/gpu/renderer-gpu.js"></script>
+  <script src="js/renderer.js"></script>
+  <script src="js/lite.js"></script>
+  <script src="js/presets.js"></script>
+  <script src="js/lab-challenges.js"></script>
+  <script src="js/history.js"></script>
+  <script src="js/lab-audio.js"></script>
+  <script src="js/dashboard.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>

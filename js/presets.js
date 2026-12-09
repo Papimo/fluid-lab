@@ -1,0 +1,377 @@
+'use strict';
+
+// Rasterises simple shapes into an RGBA8 obstacle mask (row 0 = bottom of the tank).
+class ObstacleMask {
+  constructor(nx, ny) {
+    this.nx = nx;
+    this.ny = ny;
+    this.data = new Uint8Array(nx * ny * 4);
+  }
+
+  _set(i, j) {
+    if (i < 0 || j < 0 || i >= this.nx || j >= this.ny) return;
+    const k = (j * this.nx + i) * 4;
+    this.data[k] = this.data[k + 1] = this.data[k + 2] = this.data[k + 3] = 255;
+  }
+
+  _each(test, x0, y0, x1, y1) {
+    for (let j = Math.max(0, Math.floor(y0)); j <= Math.min(this.ny - 1, Math.ceil(y1)); j++) {
+      for (let i = Math.max(0, Math.floor(x0)); i <= Math.min(this.nx - 1, Math.ceil(x1)); i++) {
+        if (test(i + 0.5, j + 0.5)) this._set(i, j);
+      }
+    }
+    return this;
+  }
+
+  circle(cx, cy, r) {
+    return this._each((x, y) => (x - cx) ** 2 + (y - cy) ** 2 <= r * r, cx - r, cy - r, cx + r, cy + r);
+  }
+
+  rect(x0, y0, x1, y1) {
+    return this._each((x, y) => x >= x0 && x <= x1 && y >= y0 && y <= y1, x0, y0, x1, y1);
+  }
+
+  // Cut a rectangle free again (channels through walls).
+  clear(x0, y0, x1, y1) {
+    for (let j = Math.max(0, Math.floor(y0)); j <= Math.min(this.ny - 1, Math.ceil(y1)); j++) {
+      for (let i = Math.max(0, Math.floor(x0)); i <= Math.min(this.nx - 1, Math.ceil(x1)); i++) {
+        const x = i + 0.5, y = j + 0.5;
+        if (x >= x0 && x <= x1 && y >= y0 && y <= y1) this.data.fill(0, (j * this.nx + i) * 4, (j * this.nx + i) * 4 + 4);
+      }
+    }
+    return this;
+  }
+
+  polygon(pts) {
+    const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
+    const inside = (x, y) => {
+      let c = false;
+      for (let a = 0, b = pts.length - 1; a < pts.length; b = a++) {
+        const [xa, ya] = pts[a], [xb, yb] = pts[b];
+        if ((ya > y) !== (yb > y) && x < ((xb - xa) * (y - ya)) / (yb - ya) + xa) c = !c;
+      }
+      return c;
+    };
+    return this._each(inside, Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys));
+  }
+
+  // Thick line segment (a plank).
+  plank(ax, ay, bx, by, thickness) {
+    const dx = bx - ax, dy = by - ay, len = Math.hypot(dx, dy) || 1;
+    const nx = (-dy / len) * thickness / 2, ny = (dx / len) * thickness / 2;
+    return this.polygon([[ax + nx, ay + ny], [bx + nx, by + ny], [bx - nx, by - ny], [ax - nx, ay - ny]]);
+  }
+}
+
+// Each preset gets the grid size and returns the starting scene:
+//   mask, fill (one water block) or fills [{ rect, mat, temp }], faucets [{ x, y, angle, mat, temp }],
+//   drains, heaters [{ x, y, r, temp }], machines [{ type, a, b, set }], wave, heatmap (optional).
+const PRESETS = {
+  sea(nx, ny) {
+    const mask = new ObstacleMask(nx, ny)
+      .polygon([[nx * 0.6, 0], [nx, 0], [nx, ny * 0.52]])   // beach
+      .circle(nx * 0.42, 0, ny * 0.08);                      // reef
+    return {
+      mask,
+      fill: [0, 0, nx, ny * 0.4],
+      faucets: [],
+      drains: [],
+      wave: true,
+    };
+  },
+
+  faucet(nx, ny) {
+    const mask = new ObstacleMask(nx, ny)
+      .plank(nx * 0.08, ny * 0.62, nx * 0.4, ny * 0.5, 2.5)
+      .circle(nx * 0.55, ny * 0.38, ny * 0.07)
+      .circle(nx * 0.3, ny * 0.22, ny * 0.05)
+      .plank(nx * 0.7, ny * 0.3, nx * 0.92, ny * 0.42, 2.5)
+      .rect(nx * 0.75, 0, nx * 0.75 + 2, ny * 0.18);
+    return {
+      mask,
+      fill: null,
+      faucets: [{ x: nx * 0.12, y: ny * 0.9, angle: -Math.PI / 2 + 0.35 }],
+      drains: [{ x: nx - 4, y: 3, r: 3 }],
+      wave: false,
+    };
+  },
+
+  dam(nx, ny) {
+    const mask = new ObstacleMask(nx, ny)
+      .rect(nx * 0.6 - 2, 0, nx * 0.6 + 2, ny * 0.22);
+    return {
+      mask,
+      fill: [0, 0, nx * 0.28, ny * 0.75],
+      faucets: [],
+      drains: [],
+      wave: false,
+    };
+  },
+
+  // Paddle wheel under a chute, a basin with a sluice gate (click it to open), a pump that
+  // lifts water and a slider that sloshes it around.
+  machines(nx, ny) {
+    const gx = nx * 0.55;
+    const mask = new ObstacleMask(nx, ny)
+      .plank(nx * 0.04, ny * 0.74, nx * 0.27, ny * 0.64, 2.5)
+      .rect(gx - 1, ny * 0.12, gx + 1, ny * 0.38);
+    return {
+      mask,
+      fill: [0, 0, gx - 1.5, ny * 0.24],
+      faucets: [{ x: nx * 0.08, y: ny * 0.93, angle: -Math.PI / 2 + 0.25 }],
+      drains: [],
+      machines: [
+        { type: 'wheel', a: { x: nx * 0.36, y: ny * 0.55 }, b: { x: nx * 0.36 + ny * 0.1, y: ny * 0.55 } },
+        { type: 'gate', a: { x: gx, y: 0 }, b: { x: gx, y: ny * 0.12 } },
+        { type: 'pump', a: { x: nx * 0.72, y: ny * 0.04 }, b: { x: nx * 0.72, y: ny * 0.36 } },
+        { type: 'slider', a: { x: nx * 0.84, y: ny * 0.08 }, b: { x: nx * 0.95, y: ny * 0.08 } },
+      ],
+      wave: false,
+    };
+  },
+
+  // A river runs over a cliff into a pool with rocks.
+  waterfall(nx, ny) {
+    const mask = new ObstacleMask(nx, ny)
+      .polygon([[0, 0], [nx * 0.42, 0], [nx * 0.42, ny * 0.5], [nx * 0.4, ny * 0.53], [0, ny * 0.6]])
+      .circle(nx * 0.6, 0, ny * 0.06)
+      .circle(nx * 0.78, ny * 0.01, ny * 0.05);
+    return {
+      mask,
+      fills: [{ rect: [nx * 0.42, 0, nx, ny * 0.14] }],
+      faucets: [{ x: nx * 0.04, y: ny * 0.74, angle: -0.35 }],
+      drains: [{ x: nx - 4, y: 3, r: 3 }],
+      wave: false,
+    };
+  },
+
+  // A pump in a basin shoots a jet upwards; bowls on both sides catch it.
+  fountain(nx, ny, cpm) {
+    const cx = nx / 2;
+    const mask = new ObstacleMask(nx, ny)
+      .rect(nx * 0.18 - 2, 0, nx * 0.18, ny * 0.3)
+      .rect(nx * 0.82, 0, nx * 0.82 + 2, ny * 0.3)
+      .plank(cx - ny * 0.42, ny * 0.62, cx - ny * 0.16, ny * 0.5, 2)
+      .plank(cx + ny * 0.42, ny * 0.62, cx + ny * 0.16, ny * 0.5, 2);
+    return {
+      mask,
+      fills: [{ rect: [nx * 0.18, 0, nx * 0.82, ny * 0.24] }],
+      faucets: [],
+      drains: [],
+      machines: [{ type: 'pump', a: { x: cx, y: ny * 0.02 }, b: { x: cx, y: ny * 0.22 }, set: { speed: 7 * cpm } }],
+      wave: false,
+    };
+  },
+
+  // Siphon: a primed tube carries water from the high basin over the wall to the low side,
+  // as long as the inlet stays under water.
+  siphon(nx, ny) {
+    const W = Math.max(4, Math.round(ny * 0.045)), T = 2;
+    const xw = nx * 0.34, xl = nx * 0.2, xr = nx * 0.62;
+    const top = ny * 0.82, y0L = ny * 0.12, y0R = ny * 0.05;
+    const mask = new ObstacleMask(nx, ny)
+      .rect(xw, 0, xw + 3, ny * 0.72)
+      .rect(xl - T, y0L, xl + W + T, top + W + T)
+      .rect(xl - T, top - T, xr + W + T, top + W + T)
+      .rect(xr - T, y0R, xr + W + T, top + W + T)
+      .clear(xl, y0L, xl + W, top + W)
+      .clear(xl, top, xr + W, top + W)
+      .clear(xr, y0R, xr + W, top + W);
+    return {
+      mask,
+      fills: [
+        { rect: [0, 0, xw, ny * 0.62] },
+        { rect: [xl, y0L, xl + W, top] },
+        { rect: [xl, top, xr + W, top + W] },
+        { rect: [xr, y0R, xr + W, top] },
+      ],
+      faucets: [{ x: nx * 0.04, y: ny * 0.93, angle: -Math.PI / 2 + 0.2 }],
+      drains: [{ x: nx - 5, y: 4, r: 4 }],
+      wave: false,
+    };
+  },
+
+  // Oil next to water: the oil slides over the water and floats on top.
+  oil(nx, ny) {
+    return {
+      mask: new ObstacleMask(nx, ny),
+      fills: [
+        { rect: [nx * 0.35, 0, nx, ny * 0.4] },
+        { rect: [0, 0, nx * 0.35, ny * 0.4], mat: 'oil' },
+      ],
+      faucets: [],
+      drains: [],
+      wave: false,
+    };
+  },
+
+  // Honey poured onto a slope and straight onto the floor (it coils).
+  honey(nx, ny) {
+    const mask = new ObstacleMask(nx, ny).plank(nx * 0.08, ny * 0.56, nx * 0.45, ny * 0.34, 3);
+    return {
+      mask,
+      fills: [],
+      faucets: [
+        { x: nx * 0.14, y: ny * 0.9, angle: -Math.PI / 2, mat: 'honey' },
+        { x: nx * 0.75, y: ny * 0.9, angle: -Math.PI / 2, mat: 'honey' },
+      ],
+      drains: [],
+      wave: false,
+    };
+  },
+
+  // Lava runs down a volcano into the sea: steam, and it solidifies into new rock.
+  lava(nx, ny) {
+    const mask = new ObstacleMask(nx, ny)
+      .polygon([[0, 0], [nx * 0.5, 0], [nx * 0.12, ny * 0.5], [0, ny * 0.5]]);
+    return {
+      mask,
+      fills: [{ rect: [nx * 0.42, 0, nx, ny * 0.22] }],
+      faucets: [{ x: nx * 0.05, y: ny * 0.6, angle: -0.25, mat: 'lava' }],
+      drains: [],
+      wave: false,
+    };
+  },
+
+  // Hourglass: sand trickles through the neck and builds a heap.
+  hourglass(nx, ny) {
+    const cx = nx / 2, hw = ny * 0.3, mid = ny * 0.5, n = Math.max(1.5, ny * 0.016), th = 3;
+    const yt = ny * 0.95, yb = ny * 0.03;
+    const mask = new ObstacleMask(nx, ny)
+      .plank(cx - hw, yt, cx - n - th / 2, mid, th)
+      .plank(cx + hw, yt, cx + n + th / 2, mid, th)
+      .plank(cx - n - th / 2, mid, cx - hw, yb, th)
+      .plank(cx + n + th / 2, mid, cx + hw, yb, th);
+    // Sand in the upper bulb, in horizontal strips that follow the funnel walls.
+    const fills = [];
+    for (let y = ny * 0.6; y < ny * 0.86; y += 3) {
+      const half = n + 2 + (hw - n) * (y - mid) / (yt - mid) - th;
+      fills.push({ rect: [cx - half, y, cx + half, y + 3], mat: 'sand' });
+    }
+    return { mask, fills, faucets: [], drains: [], wave: false };
+  },
+
+  // Convection: a hot plate under the water and a cold one near the surface.
+  convection(nx, ny) {
+    return {
+      mask: new ObstacleMask(nx, ny),
+      fills: [{ rect: [0, 0, nx, ny * 0.6] }],
+      faucets: [],
+      drains: [],
+      heaters: [
+        { x: nx * 0.25, y: 2, r: ny * 0.08, temp: 90 },
+        { x: nx * 0.75, y: ny * 0.52, r: ny * 0.08, temp: 0 },
+      ],
+      wave: false,
+      heatmap: 'temp',
+    };
+  },
+
+  // Three basins on terraces, each held back by a dam with a sluice gate (click to open).
+  // Everything let through ends up in the lowest basin; too much floods the village.
+  dams(nx, ny) {
+    const X = f => nx * f, Y = f => ny * f, T = Math.max(3, Math.round(ny * 0.03)), gap = Y(0.12);
+    const mask = new ObstacleMask(nx, ny)
+      .rect(0, 0, X(0.28) + T, Y(0.40))                       // terrace 1
+      .rect(X(0.28), Y(0.40) + gap, X(0.28) + T, Y(0.95))     // dam 1, above its gate
+      .rect(X(0.28), 0, X(0.55) + T, Y(0.22))                 // terrace 2
+      .rect(X(0.55), Y(0.22) + gap, X(0.55) + T, Y(0.75))     // dam 2
+      .rect(X(0.55), 0, nx, Y(0.05))                          // valley floor
+      .rect(X(0.80), 0, X(0.80) + T, Y(0.42))                 // dike before the village
+      .rect(X(0.87), Y(0.05), X(0.90), Y(0.11))               // houses
+      .rect(X(0.93), Y(0.05), X(0.96), Y(0.11));
+    const gate = (x, y) => ({ type: 'gate', a: { x: x + T / 2, y }, b: { x: x + T / 2, y: y + gap }, set: { hw: T / 2 + 0.3 } });
+    return {
+      mask,
+      fills: [{ rect: [0, Y(0.40), X(0.28), Y(0.88)] }],
+      faucets: [],
+      drains: [],
+      machines: [gate(X(0.28), Y(0.40)), gate(X(0.55), Y(0.22))],
+      wave: false,
+    };
+  },
+
+  // An island in a rising sea: build dikes (or pour sand) to keep the building plot dry.
+  island(nx, ny) {
+    const mask = new ObstacleMask(nx, ny)
+      .polygon([[nx * 0.34, 0], [nx * 0.66, 0], [nx * 0.58, ny * 0.34], [nx * 0.42, ny * 0.34]]);
+    return {
+      mask,
+      fills: [{ rect: [0, 0, nx, ny * 0.22] }],
+      faucets: [
+        { x: nx * 0.03, y: ny * 0.95, angle: -Math.PI / 2 + 0.3 },
+        { x: nx * 0.97, y: ny * 0.95, angle: -Math.PI / 2 - 0.3 },
+      ],
+      drains: [],
+      wave: false,
+    };
+  },
+
+  // Rain runs down the street into the basement stairs. A pump in a shaft (click: on/off)
+  // lifts the water back to the street, which slopes to a drain.
+  cellar(nx, ny, cpm) {
+    const X = f => nx * f, Y = f => ny * f;
+    const mask = new ObstacleMask(nx, ny)
+      .polygon([[0, 0], [nx, 0], [nx, Y(0.48)], [X(0.36), Y(0.55)], [X(0.30), Y(0.55)], [0, Y(0.62)]])
+      .clear(X(0.30), Y(0.12), X(0.62), Y(0.48))    // basement
+      .clear(X(0.30), Y(0.47), X(0.36), Y(0.57))    // stairwell
+      .clear(X(0.61), Y(0.12), X(0.68), Y(0.18))    // shaft inlet
+      .clear(X(0.64), Y(0.12), X(0.68), Y(0.56));   // pump shaft
+    return {
+      mask,
+      fills: [],
+      faucets: [{ x: X(0.12), y: Y(0.95), angle: -Math.PI / 2 }],
+      drains: [{ x: nx - 5, y: Y(0.48) + 3, r: 3 }],
+      machines: [{ type: 'pump', a: { x: X(0.66), y: Y(0.14) }, b: { x: X(0.66), y: Y(0.50) }, set: { on: false, speed: 6 * cpm } }],
+      wave: false,
+    };
+  },
+
+  // Polder: a river behind the left dike, a canal behind the right one. The pumping station
+  // (pump in the dike, click: on/off) lifts ditch water into the river; the sluice gate in the
+  // right dike lets canal water in.
+  polder(nx, ny, cpm) {
+    const X = f => nx * f, Y = f => ny * f;
+    const mask = new ObstacleMask(nx, ny)
+      .polygon([[X(0.24), 0], [X(0.37), 0], [X(0.335), Y(0.70)], [X(0.275), Y(0.70)]])   // left dike
+      .clear(X(0.31), Y(0.03), X(0.33), Y(0.66))     // pump shaft
+      .clear(X(0.31), Y(0.03), X(0.38), Y(0.09))     // inlet from the ditch
+      .clear(X(0.23), Y(0.62), X(0.33), Y(0.66))     // outlet into the river
+      .rect(X(0.37), 0, X(0.50), Y(0.02))            // ditch bottom
+      .rect(X(0.50), 0, X(0.80), Y(0.10))            // fields
+      .rect(X(0.66), Y(0.10), X(0.70), Y(0.15))      // farm
+      .polygon([[X(0.77), 0], [X(0.87), 0], [X(0.84), Y(0.55)], [X(0.80), Y(0.55)]])     // right dike
+      .clear(X(0.76), Y(0.11), X(0.88), Y(0.17));    // culvert
+    return {
+      mask,
+      fills: [
+        { rect: [0, 0, X(0.24), Y(0.55)] },
+        { rect: [X(0.37), Y(0.02), X(0.50), Y(0.07)] },
+        { rect: [X(0.87), 0, nx, Y(0.45)] },
+      ],
+      faucets: [{ x: X(0.55), y: Y(0.95), angle: -Math.PI / 2 }],
+      drains: [],
+      machines: [
+        { type: 'pump', a: { x: X(0.32), y: Y(0.05) }, b: { x: X(0.32), y: Y(0.60) }, set: { on: false, speed: 6 * cpm } },
+        { type: 'gate', a: { x: X(0.82), y: Y(0.11) }, b: { x: X(0.82), y: Y(0.17) } },
+      ],
+      wave: false,
+    };
+  },
+
+  empty(nx, ny) {
+    return {
+      mask: new ObstacleMask(nx, ny),
+      fill: null,
+      faucets: [{ x: nx * 0.5, y: ny * 0.92, angle: -Math.PI / 2 }],
+      drains: [],
+      wave: false,
+    };
+  },
+};
+
+// Default tank width (screen widths) for scenarios that need room; the rest use 1. A scenario
+// can also set .height (1/2/3 x 3 m); assignments are tuned for height 1.
+PRESETS.dams.width = 2;
+PRESETS.polder.width = 2;
+PRESETS.dams.view = PRESETS.polder.view = 'fit';   // all parts matter: start with the whole tank
