@@ -790,6 +790,9 @@ void main() {
   if (sl > 0.2) shift *= 0.2 / sl;
   np += shift;
 
+  // Impact speed (cells/s) taken away by walls and obstacles this step; kept in attr.w so the
+  // spray pass can throw up a splash where water slams into a quay or dam.
+  float hit = 0.0;
   // Obstacles: step out along the gradient of the (smooth) obstacle field.
   // Particles are never removed here, otherwise water slowly leaks away into obstacles.
   if (obsAt(np) > 0.5) {
@@ -801,7 +804,7 @@ void main() {
       vec2 n = -normalize(gr);
       np += n * 0.25;
       float vn = dot(vel, n);
-      if (vn < 0.0) vel -= vn * n;
+      if (vn < 0.0) { vel -= vn * n; hit = max(hit, -vn); }
       if (obsAt(np) <= 0.5) { vel *= 0.98; freed = true; break; }
     }
     if (!freed) {
@@ -840,14 +843,14 @@ void main() {
   const float r = 0.3;
   float left = max(uWallX, 0.0) + r;
   if (np.x < left) { np.x = left; vel.x = max(vel.x, uWallVel); }
-  if (np.x > float(uGrid.x) - r) { np.x = float(uGrid.x) - r; vel.x = min(vel.x, 0.0); }
-  if (np.y < r) { np.y = r; vel.y = max(vel.y, 0.0); }
+  if (np.x > float(uGrid.x) - r) { np.x = float(uGrid.x) - r; hit = max(hit, vel.x); vel.x = min(vel.x, 0.0); }
+  if (np.y < r) { np.y = r; hit = max(hit, -vel.y); vel.y = max(vel.y, 0.0); }
   if (np.y > float(uGrid.y) - r) { np.y = float(uGrid.y) - r; vel.y = min(vel.y, 0.0); }
 
   if (drained(np)) { o = vec4(-1.0, -1.0, 0.0, 0.0); oA = vec4(0.0); return; }
 
   o = vec4(np, vel);
-  oA = vec4(A.x, T, 0.0, 0.0);
+  oA = vec4(A.x, T, 0.0, hit);
 }`;
 
   // Block of water on a half-cell lattice (4 particles per cell). With uClear = 1, all other slots die.
@@ -1024,6 +1027,21 @@ void main() {
     float sp = length(P.zw);
     float kin = smoothstep(uSpeedMin, uSpeedMax, sp);
     float surf = 1.0 - smoothstep(0.4 * uRestDensity, 0.9 * uRestDensity, densAt(P.xy));
+    // Splash: water that just slammed into a wall or obstacle shoots up along it.
+    float hit = PA.w;
+    float imp = smoothstep(0.8 * uSpeedMin, 0.9 * uSpeedMax, hit) * (0.3 + 0.7 * surf);
+    if (imp > 0.0 && rand(h + 6u) < min(1.0, 25.0 * uEmit) * imp) {
+      vec2 jit = vec2(rand(h + 2u), rand(h + 3u)) - 0.5;
+      vec2 p = P.xy;
+      vec2 tc = 1.0 / vec2(uGrid);
+      vec2 gr = vec2(texture(uObstacle, (p + vec2(1.0, 0.0)) * tc).r - texture(uObstacle, (p - vec2(1.0, 0.0)) * tc).r,
+                     texture(uObstacle, (p + vec2(0.0, 1.0)) * tc).r - texture(uObstacle, (p - vec2(0.0, 1.0)) * tc).r);
+      vec2 n = length(gr) > 1e-3 ? -normalize(gr) : (p.x < float(uGrid.x) - 2.0 ? vec2(0.0, 1.0) : vec2(-1.0, 0.0));
+      vec2 v = P.zw + n * hit * (0.25 + 0.3 * rand(h + 7u)) + vec2(0.0, 1.0) * hit * (0.5 + 0.6 * rand(h + 8u)) + jit * hit * 0.35;
+      oA = vec4(p + n * 0.8 + jit * 0.6, v);
+      oB = vec4(0.8 + 1.6 * rand(h + 4u), 0.0, 0.0, 0.0);
+      return;
+    }
     if (rand(h + 1u) < uEmit * kin * (0.2 + 0.8 * surf)) {
       vec2 jit = vec2(rand(h + 2u), rand(h + 3u)) - 0.5;
       oA = vec4(P.xy + jit * 0.6, P.zw + jit * sp * 0.25);

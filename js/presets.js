@@ -376,6 +376,32 @@ const PRESETS = {
     };
   },
 
+  // Quay: a long tank (3x) with a flat sea bed, then a gentle slope (about 1:10) where the waves
+  // get steeper, a low breakwater whose crest sits just above the water, and a vertical quay wall
+  // with bollards. Wave groups make the occasional wave break over the dam and slam into the quay.
+  quay(nx, ny) {
+    const X = f => nx * f, Y = f => ny * f, T = Math.max(3, Math.round(ny * 0.025));
+    const toe = Y(0.25), slope = x => toe * Math.max(0, Math.min(1, (x - X(0.35)) / (X(0.82) - X(0.35))));
+    const damX = X(0.53), damY = slope(damX);
+    const mask = new ObstacleMask(nx, ny)
+      .polygon([[X(0.35), 0], [X(0.82), 0], [X(0.82), toe]])                          // slope
+      .polygon([[damX - Y(0.09), damY - 2], [damX + Y(0.09), damY - 2],                 // breakwater
+                [damX + Y(0.025), Y(0.38)], [damX - Y(0.025), Y(0.38)]])
+      .rect(X(0.82), 0, nx, Y(0.47))                                                     // quay and land
+      .rect(X(0.86), Y(0.47) - 1, X(0.86) + T, Y(0.47) + T)                              // bollards
+      .rect(X(0.93), Y(0.47) - 1, X(0.93) + T, Y(0.47) + T);
+    return {
+      mask,
+      fills: [{ rect: [0, 0, X(0.82), Y(0.36)] }],
+      faucets: [],
+      drains: [],
+      wave: true,
+      waveMode: 'groups',
+      wavePeriod: 2.2,
+      waveStroke: 0.25,
+    };
+  },
+
   // Tsunami: the wave maker drives waves up a beach against a dike with houses behind it.
   tsunami(nx, ny) {
     const X = f => nx * f, Y = f => ny * f, T = Math.max(3, Math.round(ny * 0.03));
@@ -564,7 +590,13 @@ PRESETS.dams.width = 2;
 PRESETS.polder.width = 2;
 PRESETS.dams.view = PRESETS.polder.view = 'fit';   // all parts matter: start with the whole tank
 PRESETS.tsunami.width = PRESETS.locks.width = 2;
-PRESETS.tsunami.view = PRESETS.locks.view = 'fit';
+PRESETS.quay.width = 3;
+// Bigger scenes (.scale: width and height both k times, see onPreset in main.js). Waves 3x where
+// the tank allows it; Kade and Tsunami are already wide, so 2x (3x would need 9 screen widths).
+PRESETS.sea.scale = 3;
+PRESETS.quay.scale = PRESETS.tsunami.scale = 2;
+for (const n of ['dam', 'waterfall', 'volcano', 'cascade', 'pins']) PRESETS[n].scale = 2;
+PRESETS.tsunami.view = PRESETS.locks.view = PRESETS.quay.view = 'fit';
 
 // Operating notes, shown in the lower left of the drawing (clickable machines).
 PRESETS.machines.hint = ['Klik op een machine: aan/uit.', 'M2 sluisdeur: klik = open/dicht.'];
@@ -573,6 +605,7 @@ PRESETS.cellar.hint = ['Klik op pomp P1: aan/uit.', 'Scrollen op de pomp: snelle
 PRESETS.polder.hint = ['Klik op gemaal P1: aan/uit.', 'Klik op sluisdeur M1: open/dicht.'];
 PRESETS.tower.hint = ['Roer met de muis: de lagen', 'sorteren zich weer op dichtheid.'];
 PRESETS.layers.hint = ['Klik op schuif M1: hij glijdt weg', 'en de honing zakt door het water.'];
+PRESETS.quay.hint = ['G: één grote golf.', 'W: golfschot aan/uit · Golven: Groepen/Regelmatig.'];
 PRESETS.cascade.hint = ['Klik op scheprad M1: aan/uit.'];
 PRESETS.locks.hint = [
   'Klik op een sluisdeur: open/dicht.',

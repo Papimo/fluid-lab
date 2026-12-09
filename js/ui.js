@@ -131,6 +131,7 @@ class UI {
     switch (name) {
       case 'pause': s.paused = !s.paused; break;
       case 'reset': this.onReset(); break;
+      case 'bigWave': if (!(sim.wave.big >= 0)) sim.wave.big = 0; break;
       case 'undo': h.undo(); break;
       case 'redo': h.redo(); break;
       case 'dash': this.onDashboard(); break;
@@ -283,6 +284,35 @@ class UI {
     return null;
   }
 
+  // Glass panels (menus, bars, settings) in overlay pixels, so labels can keep clear of them.
+  _panelRects(W, H) {
+    const o = this.overlay.getBoundingClientRect();
+    const kx = W / Math.max(1, o.width), ky = H / Math.max(1, o.height), out = [];
+    for (const el of document.querySelectorAll('.glass')) {
+      const r = el.getBoundingClientRect();
+      if (r.width < 1 || r.height < 1) continue;   // hidden
+      out.push({ x0: (r.left - o.left) * kx, y0: (r.top - o.top) * ky, x1: (r.right - o.left) * kx, y1: (r.bottom - o.top) * ky });
+    }
+    return out;
+  }
+
+  // Moves a text box {x, y, w, h} off the panels with the smallest step: sideways or up.
+  _clear(b, gap, W) {
+    const rects = this.rects || [];
+    for (let n = 0; n < 8; n++) {
+      const r = rects.find(q => b.x < q.x1 && b.x + b.w > q.x0 && b.y < q.y1 && b.y + b.h > q.y0);
+      if (!r) break;
+      const opts = [];
+      if (r.x1 + gap + b.w <= W) opts.push(['x', r.x1 + gap - b.x]);
+      if (r.x0 - gap - b.w >= 0) opts.push(['x', r.x0 - gap - b.w - b.x]);
+      if (r.y0 - gap - b.h >= 0) opts.push(['y', r.y0 - gap - b.h - b.y]);
+      if (!opts.length) break;
+      opts.sort((p, q) => Math.abs(p[1]) - Math.abs(q[1]));
+      b[opts[0][0]] += opts[0][1];
+    }
+    return b;
+  }
+
   _machineAt(x, y) {
     const list = this.sim.machines || [];
     for (let i = list.length - 1; i >= 0; i--) if (Machines.hit(list[i], x, y)) return list[i];
@@ -350,6 +380,17 @@ class UI {
       Object.assign(ptr, { down: true, x, y, lastX: x, lastY: y, lastT: e.timeStamp, inside: true });
       if (e.button === 2) { this._removeNear(x, y); ptr.down = false; return; }
       o.setPointerCapture(e.pointerId);
+      // A click on a machine (sluice gate, pump, wheel) switches it with every tool, not only
+      // the machine tool: the scenario hints say "klik op sluisdeur M1".
+      if (e.button === 0 && s.tool !== 'machine') {
+        const m = this._machineAt(x, y);
+        if (m && m.type !== 'plate') {
+          this.history.push();
+          this.drag = { kind: 'machine-click', item: m };
+          this.sync();
+          return;
+        }
+      }
       const start = this._snap({ x, y });
 
       switch (s.tool) {
@@ -542,6 +583,9 @@ class UI {
       case 'machine-move':
         if (!d.moved && d.item.type !== 'plate') d.item.on = !d.item.on;
         break;
+      case 'machine-click':
+        d.item.on = !d.item.on;
+        break;
     }
   }
 
@@ -567,6 +611,7 @@ class UI {
       }
       else if (k === ' ') { s.paused = !s.paused; e.preventDefault(); }
       else if (k === 'w') s.waveOn = !s.waveOn;
+      else if (k === 'g') this.action('bigWave');
       else if (k === 'k') s.faucetsOn = !s.faucetsOn;
       else if (k === 'v') s.view = s.view === 'water' ? 'particles' : 'water';
       else if (k === 'f' && this.sim.supports.flow) s.flow = !s.flow;
@@ -630,9 +675,22 @@ class UI {
       const o = this.overlay.getBoundingClientRect(), r = sheet.getBoundingClientRect();
       right = Math.min(W, (r.left - o.left) * W / Math.max(1, o.width));
     }
+    this.rects = this._panelRects(W, H);
+    const free = (x0, y0, x1, y1) => !this.rects.some(r => x0 < r.x1 && x1 > r.x0 && y0 < r.y1 && y1 > r.y0);
     const tag = (x, y, text, dx = 1, dy = -1) => {
       if (x + 18 * u > right) dx = -1;
       if (y - 8 * u < 0) dy = 1;
+      // Turn the label to a side where no panel covers it.
+      ctx.font = font;
+      const tw = ctx.measureText(text).width, th = 1.6 * u;
+      const box = (ex, ey) => {
+        const tx = x + ex * 7 * u, ty = y + ey * 5 * u;
+        return ex > 0 ? [tx, ty - th, tx + tw, ty + th] : [tx - tw, ty - th, tx, ty + th];
+      };
+      if (!free(...box(dx, dy))) {
+        const alt = [[dx, -dy], [-dx, dy], [-dx, -dy]].find(([ex, ey]) => free(...box(ex, ey)));
+        if (alt) [dx, dy] = alt;
+      }
       const lx = x + dx * 5 * u, ly = y + dy * 5 * u;
       const lw = ctx.lineWidth;
       ctx.strokeStyle = BP.dim;
@@ -678,7 +736,7 @@ class UI {
         const [x] = px(k * step, sim.ny), big = k % 10 === 0, mid = k % 5 === 0;
         ctx.moveTo(x, 0);
         ctx.lineTo(x, (big ? 2.2 : mid ? 1.4 : 0.8) * u);
-        if (big && k > 0) ctx.fillText(`${k / 10} m`, x + 0.6 * u, 2.4 * u);
+        if (big && k > 0 && free(x, 0, x + 6 * u, 4.2 * u)) ctx.fillText(`${k / 10} m`, x + 0.6 * u, 2.4 * u);
       }
       ctx.stroke();
     }
@@ -865,7 +923,8 @@ class UI {
     const bh = pad * 2 + lh * (lines.length + 1.2);
     const o = this.overlay.getBoundingClientRect(), barEl = document.querySelector('.lab-play');
     const barTop = barEl ? (barEl.getBoundingClientRect().top - o.top) * H / Math.max(1, o.height) : H;
-    const bx = 2 * u, by = Math.min(H, barTop) - bh - 2 * u;
+    const b = this._clear({ x: 2 * u, y: Math.min(H, barTop) - bh - 2 * u, w: bw, h: bh }, 2 * u, W);
+    const bx = b.x, by = b.y;
     ctx.fillStyle = 'rgba(11, 33, 64, 0.85)';
     ctx.fillRect(bx, by, bw, bh);
     ctx.strokeStyle = BP.line;
@@ -901,7 +960,7 @@ class UI {
     ctx.lineWidth = Math.max(1, 0.18 * u);
 
     for (const [k, z] of Object.entries(c.def.zones)) {
-      const [x0, y0, x1, y1] = z.rect;
+      const [x0, y0, x1, y1] = c.rects ? c.rects[k] : z.rect;
       const [ax, ay] = px(x0 * sim.nx, y1 * sim.ny), [bx, by] = px(x1 * sim.nx, y0 * sim.ny);
       ctx.setLineDash([6 * dpr, 4 * dpr]);
       ctx.strokeStyle = BP.on;
@@ -942,7 +1001,8 @@ class UI {
     // Above the playback bar when the field reaches the bottom of the window.
     const o = this.overlay.getBoundingClientRect(), bar = document.querySelector('.lab-play').getBoundingClientRect();
     const barTop = (bar.top - o.top) * H / Math.max(1, o.height);
-    const bx = right - bw - 2 * u, by = Math.min(H, barTop) - bh - 2 * u;
+    const b = this._clear({ x: right - bw - 2 * u, y: Math.min(H, barTop) - bh - 2 * u, w: bw, h: bh }, 2 * u, W);
+    const bx = b.x, by = b.y;
     ctx.fillStyle = 'rgba(11, 33, 64, 0.88)';
     ctx.fillRect(bx, by, bw, bh);
     ctx.strokeStyle = BP.line;

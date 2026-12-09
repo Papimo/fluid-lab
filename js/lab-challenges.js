@@ -93,7 +93,10 @@ class LabChallenge {
     this.status = { text: 'Meten…', progress: 0 };
     this.result = null;   // { won, reason } once decided
     const zones = {};
-    for (const [k, z] of Object.entries(this.def.zones)) zones[k] = z.rect;
+    // Zones are fractions of the scene; air rows above it (sceneHeight < tankHeight) shrink y.
+    const f = Math.min(1, (settings.sceneHeight || settings.tankHeight) / settings.tankHeight);
+    for (const [k, z] of Object.entries(this.def.zones)) zones[k] = [z.rect[0], z.rect[1] * f, z.rect[2], z.rect[3] * f];
+    this.rects = zones;
     sim.setZones(zones);
   }
 

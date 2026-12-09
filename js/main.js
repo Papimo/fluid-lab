@@ -38,10 +38,11 @@
     flowSpeed: 2.0,      // m/s
     flowWidth: 0.15,     // m
     waveOn: false,
+    waveMode: 'regular', // 'regular' | 'groups'
     waveStroke: 0.22,    // m
     wavePeriod: 1.4,     // s
     gravity: 9.81,       // m/s²
-    flip: 0.9,
+    flip: 0.96,
     pressureIters: 30,   // light mode (Gauss-Seidel iterations)
     pressureCycles: 1,   // GPU mode (multigrid V-cycles per substep)
     substeps: 2,
@@ -67,6 +68,8 @@
     sidebar: true,       // settings sheet over the right edge of the field
     eco: false,          // "Zuinig": less energy (fps cap, no glass/spray, smaller render buffer)
   };
+  // Defaults for a 1x scene; applyPreset scales them with the tank height.
+  const BASE = { waveStroke: settings.waveStroke, wavePeriod: settings.wavePeriod, flowWidth: settings.flowWidth, flowSpeed: settings.flowSpeed };
   try { settings.sidebar = localStorage.getItem('lab.sidebar') !== '0'; } catch (e) { /* no storage */ }
   panel.hidden = !settings.sidebar;
   try { settings.eco = localStorage.getItem('lab.eco') === '1'; } catch (e) { /* no storage */ }
@@ -190,9 +193,10 @@
     const rows = lite
       ? Math.max(24, Math.min(72, Math.floor(90 / settings.tankHeight), Math.round(settings.resolution * 0.45)))
       : settings.resolution;
-    const ny = rows * settings.tankHeight;
-    const nx = Math.max(32, Math.min(backend === 'webgpu' ? 1536 : 768, Math.round(rows * aspect * settings.tankWidth)));
-    return [nx, ny];
+    // Too wide for the cap: fewer rows per metre (coarser), so the tank keeps its shape.
+    const cap = backend === 'webgpu' ? 1536 : 768;
+    const r = Math.min(rows, Math.floor(cap / (aspect * settings.tankWidth)));
+    return [Math.max(32, Math.round(r * aspect * settings.tankWidth)), r * settings.tankHeight];
   }
 
   // A fresh scene takes the current shape of the stage (e.g. after a window resize); while a
@@ -268,7 +272,16 @@
     refitGrid();
     resetCam();
     fitCanvas();
-    const p = PRESETS[name](sim.nx, sim.ny, sim.cellsPerMeter);
+    // The scene is built in the bottom part (sceneHeight); rows above it are open air, so a wide
+    // 'fit' scene fills the screen instead of black bands (WebGL skips air rows: rowLimit).
+    const sh = Math.min(settings.sceneHeight || settings.tankHeight, settings.tankHeight);
+    const nyS = Math.round(sim.ny * sh / settings.tankHeight);
+    const p = PRESETS[name](sim.nx, nyS, sim.cellsPerMeter);
+    if (nyS < sim.ny) {
+      const full = new Uint8Array(sim.nx * sim.ny * 4);
+      full.set(p.mask.data);
+      p.mask.data = full;
+    }
     sim.setObstacles(p.mask.data);
     sim.clearWater();
     for (const f of p.fills || (p.fill ? [{ rect: p.fill }] : [])) sim.fillRect(...f.rect, { mat: f.mat, temp: f.temp });
@@ -281,6 +294,14 @@
     if (p.heatmap && sim.supports.gpu) settings.heatmap = p.heatmap;
     sim.wave = { amp: 0, phase: 0, x: 0, vel: 0 };
     settings.waveOn = p.wave;
+    // A k times larger scene: lengths x k, times and speeds x sqrt(k) (Froude), so waves and
+    // jets look the same, only bigger.
+    const k = sh, rk = Math.sqrt(k), r2 = v => Math.round(v * 100) / 100;
+    settings.waveMode = p.waveMode || 'regular';
+    settings.waveStroke = r2((p.waveStroke || BASE.waveStroke) * k);
+    settings.wavePeriod = r2((p.wavePeriod || BASE.wavePeriod) * rk);
+    settings.flowWidth = r2(BASE.flowWidth * k);
+    settings.flowSpeed = r2(BASE.flowSpeed * rk);
     history.reset();
     ui.setPreset(name);
     ui.sync();
@@ -292,6 +313,15 @@
     if (challenge) challenge.stop();
     challenge = LAB_CHALLENGES[name] && sim.supports.gpu ? new LabChallenge(name, sim, settings) : null;
     if (challenge) { settings.faucetsOn = true; settings.paused = false; ui.sync(); }
+  }
+
+  // Scenario tank size. .scale: the whole scene k times larger in metres (width and height alike).
+  function presetTank(name) {
+    const k = PRESETS[name].scale || 1;
+    settings.tankWidth = (PRESETS[name].width || 1) * k;
+    settings.sceneHeight = (PRESETS[name].height || 1) * k;
+    // A 'fit' scene wider than the screen: air on top up to the screen shape (no black bands).
+    settings.tankHeight = PRESETS[name].view === 'fit' ? Math.max(settings.sceneHeight, settings.tankWidth) : settings.sceneHeight;
   }
 
   function buildGrid() {
@@ -348,7 +378,7 @@
   // faucets, wave maker, boiling or interaction. Light mode has no stats: never calm.
   function isCalm() {
     if (!settings.eco || settings.paused || !sim.supports.gpu || ui.dirty || ui.pointer.down) return false;
-    if (settings.waveOn || (settings.faucetsOn && sim.faucets.length)) return false;
+    if (settings.waveOn || sim.wave.big >= 0 || (settings.faucetsOn && sim.faucets.length)) return false;
     return sim.alive > 0 && sim.fastCount === 0 && sim.boilCount === 0;
   }
 
@@ -498,8 +528,7 @@
       getView: () => renderer.view,
       onPreset: (name, goal) => {
         if (challenge && (!goal || challenge.key !== name)) { challenge.stop(); challenge = null; }
-        settings.tankWidth = PRESETS[name].width || 1;
-        settings.tankHeight = PRESETS[name].height || 1;
+        presetTank(name);
         applyPreset(name);
         if (goal) startChallenge(name);
       },
@@ -542,6 +571,7 @@
     if (dash) document.getElementById('dash-slot').appendChild(dash);
     renderer.resize();
     ui.resize();
+    presetTank(preset);
     buildGrid();
     applyRenderScale();
   } catch (err) {

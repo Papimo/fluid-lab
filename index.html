@@ -109,11 +109,17 @@
         <summary><svg class="ic"><use href="#i-wave"/></svg>Kranen &amp; golven<svg class="ic chev"><use href="#i-chev"/></svg></summary>
         <div class="c">
           <label class="opt">Kranen open <kbd>K</kbd><input type="checkbox" class="sw" data-setting="faucetsOn"></label>
-          <label class="sl"><span>Snelheid (m/s)</span><output data-for="flowSpeed"></output><input type="range" data-setting="flowSpeed" min="0.5" max="6" step="0.1"></label>
-          <label class="sl"><span>Breedte (m)</span><output data-for="flowWidth"></output><input type="range" data-setting="flowWidth" min="0.04" max="0.5" step="0.01"></label>
+          <label class="sl"><span>Snelheid (m/s)</span><output data-for="flowSpeed"></output><input type="range" data-setting="flowSpeed" min="0.5" max="12" step="0.1"></label>
+          <label class="sl"><span>Breedte (m)</span><output data-for="flowWidth"></output><input type="range" data-setting="flowWidth" min="0.04" max="1.5" step="0.01"></label>
           <label class="opt">Golfschot aan <kbd>W</kbd><input type="checkbox" class="sw" data-setting="waveOn"></label>
-          <label class="sl"><span>Slag (m)</span><output data-for="waveStroke"></output><input type="range" data-setting="waveStroke" min="0.05" max="0.6" step="0.01"></label>
-          <label class="sl"><span>Periode (s)</span><output data-for="wavePeriod"></output><input type="range" data-setting="wavePeriod" min="0.6" max="4" step="0.05"></label>
+          <label class="sl"><span>Slag (m)</span><output data-for="waveStroke"></output><input type="range" data-setting="waveStroke" min="0.05" max="2" step="0.01"></label>
+          <label class="sl"><span>Periode (s)</span><output data-for="wavePeriod"></output><input type="range" data-setting="wavePeriod" min="0.6" max="6" step="0.05"></label>
+          <div class="opt">Golven</div>
+          <div class="seg">
+            <button data-setting="waveMode" data-value="regular" title="Eén nette golf per periode">Regelmatig</button>
+            <button data-setting="waveMode" data-value="groups" title="Golfgroepen: rustige stukken en af en toe een hoge golf">Groepen</button>
+          </div>
+          <button data-action="bigWave" title="Eén grote golf die op de kade breekt (G)">Grote golf <kbd>G</kbd></button>
         </div>
       </details>
 
@@ -277,6 +283,7 @@
       <div class="scn-row" data-requires="machines"><button data-preset="cellar" title="Regen loopt de kelder in; een pomp haalt het eruit">Kelder</button><button data-goal="cellar" class="goal" data-requires="gpu" title="Met opdracht"><svg class="ic"><use href="#i-target"/></svg></button></div>
       <div class="scn-row" data-requires="machines"><button data-preset="polder" title="Gemaal en sluis houden de polder op peil (bak 2× breed)">Polder</button><button data-goal="polder" class="goal" data-requires="gpu" title="Met opdracht"><svg class="ic"><use href="#i-target"/></svg></button></div>
       <button data-preset="volcano" data-requires="gpu" title="Lava uit de krater stroomt de zee in en stolt tot nieuw land">Vulkaaneiland</button>
+      <button data-preset="quay" title="Golven lopen een helling op, slaan over een dam en breken op de kade (bak 3× breed)">Kade</button>
       <button data-preset="tsunami" title="Golven tegen een dijk met huizen (bak 2× breed)">Tsunami</button>
       <button data-preset="cascade" data-requires="machines" title="Bakjes lopen één voor één over, onderaan een scheprad">Cascade</button>
       <button data-preset="pins" title="Water stuitert door een pinnenveld in bakjes">Pinnenveld</button>

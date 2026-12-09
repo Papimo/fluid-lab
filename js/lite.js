@@ -156,15 +156,7 @@ class LiteSim {
 
   // ------------------------------------------------------------ step
 
-  _updateWave(dt) {
-    const s = this.settings, w = this.wave;
-    const target = s.waveOn ? s.waveStroke * this.cellsPerMeter : 0;
-    w.amp += (target - w.amp) * Math.min(1, dt * 1.5);
-    w.phase = (w.phase + (2 * Math.PI / s.wavePeriod) * dt) % (2 * Math.PI);
-    const x = w.amp * (0.5 - 0.5 * Math.cos(w.phase));
-    w.vel = (x - w.x) / dt;
-    w.x = x;
-  }
+  _updateWave(dt) { FluidSim.prototype._updateWave.call(this, dt); }
 
   _spawn(dt) {
     const s = this.settings;

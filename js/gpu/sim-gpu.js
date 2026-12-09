@@ -28,7 +28,8 @@ const GPUX = {
 // compute shaders (sim-wgsl.js). Differences: particles stay packed (survivors are appended,
 // so there are no dead slots and no row bookkeeping), P2G uses fixed-point atomics, particle
 // passes are dispatched indirectly from the GPU count, obstacles keep a CPU copy (painting,
-// undo snapshots). Not yet ported: the row limit.
+// undo snapshots). Row limit on the GPU: the highest particle (atomicMax in emit) sets how many
+// rows the grid passes cover next step (indirect dispatch, `rows` pass); see _rowsPass.
 class FluidSimGPU {
   static MAX_FAUCETS = 4;
   static MAX_DRAINS = 4;
@@ -57,7 +58,7 @@ class FluidSimGPU {
       divergence: P(W.divergence, 'divergence'), smooth: P(W.mgSmooth, 'mgSmooth'),
       restrict: P(W.mgRestrict, 'mgRestrict'), prolong: P(W.mgProlong, 'mgProlong'),
       project: P(W.project, 'project'), update: P(W.update, 'update'), spawn: P(W.spawn, 'spawn'),
-      finish: P(W.finish, 'finish'), fill: P(W.fill, 'fill'), solidify: P(W.solidify, 'solidify'),
+      finish: P(W.finish, 'finish'), rows: P(W.rows, 'rows'), fill: P(W.fill, 'fill'), solidify: P(W.solidify, 'solidify'),
       rescale: P(W.rescale, 'rescale'), diffuse: P(W.diffuse, 'diffuse'),
     };
     this.supports = { machines: true, spray: true, flow: true, gpu: true, cpu: false };
@@ -98,7 +99,7 @@ class FluidSimGPU {
     const m = this.settings.maxParticles;
     return m > 0 ? Math.min(this.capacity, Math.floor(m)) : this.capacity;
   }
-  get rowLimit() { return this.ny; }
+  get rowLimit() { return this.ny; }   // CPU-side value only for the WebGL renderer (not used by WebGPU)
   get diffuseCount() { return FluidSim.DIFFUSE_SIZE * FluidSim.DIFFUSE_SIZE; }
   get diffuse() { return this.b.diff; }
   get machUniforms() { return Machines.pack(this.machines); }
@@ -165,7 +166,10 @@ class FluidSimGPU {
       statStage: buf(64, 'statStage', U.MAP_READ | U.COPY_DST),
       diff: buf(this.diffuseCount * 32, 'diffuse'),
       diffU: buf(32, 'diffuseU', U.UNIFORM | U.COPY_DST),
+      rowArgs: buf(48 * 4, 'rowArgs', S | U.INDIRECT),   // per level: dispatch args at l*16, rows at 128 + l*4
+      rowsU: buf(112, 'rowsU', U.UNIFORM | U.COPY_DST),
     };
+    this.fullSteps = 1;   // no highest-particle measurement yet
     d.queue.writeBuffer(b.finishStep, 0, new Uint32Array([this.capacity, 1, 0, 0]));
     d.queue.writeBuffer(b.finishFill, 0, new Uint32Array([this.capacity, 0, 0, 0]));
     this.cur = 0;
@@ -191,18 +195,19 @@ class FluidSimGPU {
     levels.forEach((lev, l) => {
       const next = levels[l + 1];
       lev.u = [0, 1].map(parity => {
-        const ub = buf(32, 'level', U.UNIFORM | U.COPY_DST);
+        const ub = buf(48, 'level', U.UNIFORM | U.COPY_DST);
         b.levelsBuf.push({ ub });
-        const a = new ArrayBuffer(32), i = new Int32Array(a), f = new Float32Array(a), u = new Uint32Array(a);
+        const a = new ArrayBuffer(48), i = new Int32Array(a), f = new Float32Array(a), u = new Uint32Array(a);
         i[0] = lev.w; i[1] = lev.h; i[2] = next ? next.w : 1; i[3] = next ? next.h : 1;
-        f[4] = Math.pow(4, l); f[5] = 1; f[6] = next ? 1.0 : 1.5; u[7] = parity;
+        f[4] = Math.pow(4, l); f[5] = 1; f[6] = next ? 1.0 : 1.5; u[7] = parity; u[8] = l;
         d.queue.writeBuffer(ub, 0, a);
         return { ub, data: a };
       });
-      lev.smooth = lev.u.map(x => G(P.smooth, [x.ub, lev.types, lev.p, lev.rhs], 'smooth'));
+      const ra = b.rowArgs;
+      lev.smooth = lev.u.map(x => G(P.smooth, [x.ub, lev.types, lev.p, lev.rhs, null, null, null, ra], 'smooth'));
       if (next) {
-        lev.restrict = G(P.restrict, [lev.u[0].ub, lev.types, lev.p, lev.rhs, next.rhs, next.types, next.p], 'restrict');
-        lev.prolong = G(P.prolong, [lev.u[0].ub, lev.types, lev.p, next.p], 'prolong');
+        lev.restrict = G(P.restrict, [lev.u[0].ub, lev.types, lev.p, lev.rhs, next.rhs, next.types, next.p, ra], 'restrict');
+        lev.prolong = G(P.prolong, [lev.u[0].ub, lev.types, lev.p, next.p, null, null, null, ra], 'prolong');
       }
     });
 
@@ -210,7 +215,8 @@ class FluidSimGPU {
     const pa = b.params;
     this.g = {
       p2g: [0, 1].map(k => G(P.p2g, [pa, b.parts[k], b.acc, b.state], 'p2g')),
-      gridPrep: G(P.gridPrep, [pa, b.acc, b.obstacle, b.velOld, b.cells, b.sums, b.types0], 'gridPrep'),
+      gridPrep: G(P.gridPrep, [pa, b.acc, b.obstacle, b.velOld, b.cells, b.sums, b.types0, b.rowArgs, b.velNew], 'gridPrep'),
+      rows: G(P.rows, [b.rowsU, b.state, b.rowArgs], 'rows'),
       visc: [
         G(P.viscosity, [pa, b.velOld, b.velOld, b.visc[0], b.cells, b.sums], 'visc0'),
         G(P.viscosity, [pa, b.velOld, b.visc[0], b.visc[1], b.cells, b.sums], 'visc1'),
@@ -235,6 +241,27 @@ class FluidSimGPU {
     pass.setPipeline(pipe);
     pass.setBindGroup(0, group);
     pass.dispatchWorkgroups(Math.ceil(w / 8), Math.ceil(h / 8));
+  }
+
+  // Grid pass over the rows that can hold water (multigrid level l; w + 1 by rows + 1 threads).
+  _dispatchRows(pass, pipe, group, l) {
+    pass.setPipeline(pipe);
+    pass.setBindGroup(0, group);
+    pass.dispatchWorkgroupsIndirect(this.b.rowArgs, l * 16);
+  }
+
+  // Row limit for this step (see the WGSL rows pass). Full grid while the measurement is missing
+  // (new allocation, water added from the CPU side) or the user pushes water with the mouse.
+  _rowsPass(pass) {
+    const L = this.levels, a = this._rowsData || (this._rowsData = new Uint32Array(28));
+    a[0] = L.length; a[1] = Math.max(12, Math.round(0.4 * this.cellsPerMeter));
+    a[2] = this.fullSteps > 0 || this.mouse.active ? 1 : 0; a[3] = this.ny;
+    L.forEach((lev, l) => { a[4 + l * 4] = lev.w; a[5 + l * 4] = lev.h; });
+    if (this.fullSteps > 0) this.fullSteps--;
+    this.device.queue.writeBuffer(this.b.rowsU, 0, a);
+    pass.setPipeline(this.pipe.rows);
+    pass.setBindGroup(0, this.g.rows);
+    pass.dispatchWorkgroups(1);
   }
 
   _particles(pass, pipe, group) {
@@ -309,14 +336,14 @@ class FluidSimGPU {
   _vcycle(pass, l) {
     const L = this.levels, lev = L[l], P = this.pipe;
     const smooth = iters => {
-      for (let i = 0; i < iters; i++) for (let parity = 0; parity < 2; parity++) this._dispatch2(pass, P.smooth, lev.smooth[parity], lev.w, lev.h);
+      for (let i = 0; i < iters; i++) for (let parity = 0; parity < 2; parity++) this._dispatchRows(pass, P.smooth, lev.smooth[parity], l);
     };
     if (l === L.length - 1) { smooth(4); return; }
     smooth(2);
     const next = L[l + 1];
-    this._dispatch2(pass, P.restrict, lev.restrict, next.w, next.h);
+    this._dispatchRows(pass, P.restrict, lev.restrict, l + 1);
     this._vcycle(pass, l + 1);
-    this._dispatch2(pass, P.prolong, lev.prolong, lev.w, lev.h);
+    this._dispatchRows(pass, P.prolong, lev.prolong, l);
     smooth(2);
   }
 
@@ -335,19 +362,20 @@ class FluidSimGPU {
 
     const enc = d.createCommandEncoder();
     const pass = enc.beginComputePass();
+    this._rowsPass(pass);
     this._particles(pass, P.p2g, g.p2g[cur]);
     this._dispatch2(pass, P.gridPrep, g.gridPrep, this.FW, this.FH);
     let velIdx = 0;
     const viscIters = this._viscIters();
     for (let i = 0; i < viscIters; i++) {
       const gi = i === 0 ? 0 : (i % 2 === 1 ? 1 : 2);
-      this._dispatch2(pass, P.viscosity, g.visc[gi], this.FW, this.FH);
+      this._dispatchRows(pass, P.viscosity, g.visc[gi], 0);
       velIdx = gi === 1 ? 2 : 1;   // visc0 -> visc[0], visc1 -> visc[1], visc2 -> visc[0]
     }
-    this._dispatch2(pass, P.divergence, g.div[velIdx], this.nx, this.ny);
+    this._dispatchRows(pass, P.divergence, g.div[velIdx], 0);
     const n = Math.max(1, cycles | 0);
     for (let c = 0; c < n; c++) this._vcycle(pass, 0);
-    this._dispatch2(pass, P.project, g.project[velIdx], this.FW, this.FH);
+    this._dispatchRows(pass, P.project, g.project[velIdx], 0);
     this._particles(pass, P.update, g.update[cur]);
     if (this.spawnTotal > 0) {
       pass.setPipeline(P.spawn);
@@ -478,6 +506,7 @@ class FluidSimGPU {
     this.alive = 0;
     this.used = 0;
     this.full = false;
+    this.fullSteps = 1;
     this.clearDiffuse();
   }
 
@@ -486,6 +515,7 @@ class FluidSimGPU {
     if (cols <= 0 || rows <= 0) return;
     const m = FluidSimGPU.material(opts.mat, opts.temp);
     this._use(m.id);
+    this.fullSteps = 1;   // new particles are not in the highest-particle measurement yet
     const a = new ArrayBuffer(64), f = new Float32Array(a), i = new Int32Array(a), u = new Uint32Array(a);
     f[0] = x0; f[1] = y0; f[2] = x1; f[3] = y1;
     i[4] = this.nx; i[5] = this.ny; u[6] = cols; u[7] = rows;

@@ -139,11 +139,14 @@ struct State {
   count: atomic<u32>, next: atomic<u32>,
   fast: atomic<u32>, splash: atomic<u32>, boil: atomic<u32>, full: atomic<u32>,
   outs: array<u32, 4>,
+  top: atomic<u32>,   // highest particle row + 1 since the last row pass (see rowsCode)
 }
 fn emit(p: Particle) {
   let i = atomicAdd(&st.next, 1u);
   if (i >= P.cap) { atomicStore(&st.full, 1u); return; }
   dst[i] = p;
+  let r = u32(clamp(p.pv.y, 0.0, 65535.0)) + 1u;
+  if (r > atomicLoad(&st.top)) { atomicMax(&st.top, r); }   // load first: few atomics on one address
   let sp = length(p.pv.zw);
   if (sp > P.fast) { atomicAdd(&st.fast, 1u); }
   if (sp > P.splash) { atomicAdd(&st.splash, 1u); }
@@ -206,13 +209,20 @@ fn w2(t: vec2f, dx: i32, dy: i32) -> f32 {
 @group(0) @binding(4) var<storage, read_write> cells: array<vec4f>;
 @group(0) @binding(5) var<storage, read_write> sums: array<vec4f>;
 @group(0) @binding(6) var<storage, read_write> types0: array<f32>;
-fn take(k: i32) -> f32 { return f32(atomicExchange(&acc[k], 0)) / SC; }
+@group(0) @binding(7) var<storage, read> RW: array<u32>;
+@group(0) @binding(8) var<storage, read_write> velNew: array<vec4f>;
+fn take(k: i32, live: bool) -> f32 { if (!live) { return 0.0; } return f32(atomicExchange(&acc[k], 0)) / SC; }
+// Runs on the whole grid (cells/types/sums stay valid everywhere); above the row limit there are
+// no particles, so the accumulators are already zero and the velocity is cleared (spray, render).
 @compute @workgroup_size(8, 8) fn main(@builtin(global_invocation_id) g: vec3u) {
   let c = vec2i(g.xy);
   if (c.x > P.grid.x || c.y > P.grid.y) { return; }
   let i = fi(c); let k = i * 9;
-  let a0 = take(k); let a1 = take(k + 1); let a2 = take(k + 2); let a3 = take(k + 3);
-  let dens = take(k + 4); let sT = take(k + 5); let sR = take(k + 6); let sV = take(k + 7); let rest = take(k + 8);
+  let rows = i32(RW[32]);
+  let live = c.y <= rows + 2;
+  if (c.y > rows) { velNew[i] = vec4f(0.0); }
+  let a0 = take(k, live); let a1 = take(k + 1, live); let a2 = take(k + 2, live); let a3 = take(k + 3, live);
+  let dens = take(k + 4, live); let sT = take(k + 5, live); let sR = take(k + 6, live); let sV = take(k + 7, live); let rest = take(k + 8, live);
   velOld[i] = vec2f(select(0.0, a0 / a2, a2 > 1e-3), select(0.0, a1 / a3, a3 > 1e-3));
   sums[i] = vec4f(dens, sT, sR, sV);
   if (!inGrid(c)) { cells[i] = vec4f(2.0, 0.0, rest, 0.0); return; }
@@ -312,12 +322,14 @@ fn faceV(c: vec2i) -> f32 {
   // ------------------------------------------------------------ multigrid pressure
   // As in shaders.js; red-black Gauss-Seidel runs in place (each colour only reads the other).
   const mgCommon = /* wgsl */`
-struct Lv { size: vec2i, cSize: vec2i, h2: f32, rhsScale: f32, omega: f32, parity: u32 }
+struct Lv { size: vec2i, cSize: vec2i, h2: f32, rhsScale: f32, omega: f32, parity: u32, level: u32, p1: u32, p2: u32, p3: u32 }
 @group(0) @binding(0) var<uniform> L: Lv;
 @group(0) @binding(1) var<storage, read> types: array<f32>;
+@group(0) @binding(7) var<storage, read> RW: array<u32>;   // rows of this level at 32 + level
 fn idx(c: vec2i) -> i32 { return c.y * L.size.x + c.x; }
 fn typeAt(c: vec2i) -> f32 {
   if (c.x < 0 || c.y < 0 || c.x >= L.size.x || c.y >= L.size.y) { return 2.0; }
+  if (c.y >= i32(RW[32u + L.level])) { return 0.0; }   // above the water: air (not computed)
   return types[idx(c)];
 }
 fn fluidT(t: f32) -> bool { return t > 0.5 && t < 1.5; }
@@ -601,6 +613,9 @@ fn drained(p: vec2f) -> bool {
   if (sl > 0.2) { shift *= 0.2 / sl; }
   np += shift;
 
+  // Impact speed (cells/s) taken away by walls and obstacles this step; kept in at.w so the
+  // spray pass can throw up a splash where water slams into a quay or dam.
+  var hit = 0.0;
   // Obstacles: step out along the gradient of the smooth obstacle field.
   if (obsAt(np) > 0.5) {
     var freed = false;
@@ -611,7 +626,7 @@ fn drained(p: vec2f) -> bool {
       let n = -normalize(gr);
       np += n * 0.25;
       let vn = dot(vel, n);
-      if (vn < 0.0) { vel -= vn * n; }
+      if (vn < 0.0) { vel -= vn * n; hit = max(hit, -vn); }
       if (obsAt(np) <= 0.5) { vel *= 0.98; freed = true; break; }
     }
     if (!freed) {
@@ -645,12 +660,12 @@ fn drained(p: vec2f) -> bool {
   let G = vec2f(P.grid);
   let left = max(P.wallX, 0.0) + r;
   if (np.x < left) { np.x = left; vel.x = max(vel.x, P.wallVel); }
-  if (np.x > G.x - r) { np.x = G.x - r; vel.x = min(vel.x, 0.0); }
-  if (np.y < r) { np.y = r; vel.y = max(vel.y, 0.0); }
+  if (np.x > G.x - r) { np.x = G.x - r; hit = max(hit, vel.x); vel.x = min(vel.x, 0.0); }
+  if (np.y < r) { np.y = r; hit = max(hit, -vel.y); vel.y = max(vel.y, 0.0); }
   if (np.y > G.y - r) { np.y = G.y - r; vel.y = min(vel.y, 0.0); }
 
   if (drained(np)) { return; }
-  emit(Particle(vec4f(np, vel), vec4f(A.x, T, 0.0, 0.0)));
+  emit(Particle(vec4f(np, vel), vec4f(A.x, T, 0.0, hit)));
 }`;
 
   // Faucets: thread k makes particle k of this step's spawns.
@@ -686,6 +701,26 @@ fn drained(p: vec2f) -> bool {
   s[0] = n;
   a[0] = (n + 63u) / 64u; a[1] = 1u; a[2] = 1u;
   a[4] = 6u; a[5] = n; a[6] = 0u; a[7] = 0u;
+}`;
+
+  // Row limit (as WebGL rowLimit, but on the GPU): rows that can hold water this step = highest
+  // particle + margin (particles move at most 3 cells per step). Writes the indirect dispatch
+  // args per multigrid level (x, y, 1 at level * 4, covering (w + 1) x (rows + 1)) and the rows
+  // (32 + level); resets the highest-particle counter for this step's update.
+  const rows = /* wgsl */`
+struct RowsU { levels: u32, margin: u32, force: u32, ny: u32, size: array<vec4u, 6> }
+@group(0) @binding(0) var<uniform> R: RowsU;
+@group(0) @binding(1) var<storage, read_write> s: array<u32>;
+@group(0) @binding(2) var<storage, read_write> o: array<u32>;
+@compute @workgroup_size(1) fn main() {
+  var rows = R.ny;
+  if (R.force == 0u) { rows = clamp(s[10] + R.margin, min(8u, R.ny), R.ny); }
+  s[10] = 0u;
+  for (var l = 0u; l < R.levels; l++) {
+    if (l > 0u) { rows = min(R.size[l].y, (rows + 1u) / 2u + 1u); }
+    o[32u + l] = rows;
+    o[l * 4u] = (R.size[l].x + 8u) / 8u; o[l * 4u + 1u] = (rows + 8u) / 8u; o[l * 4u + 2u] = 1u;
+  }
 }`;
 
   // Block of particles on a half-cell lattice, appended to the live buffer.
@@ -815,6 +850,21 @@ fn velAt(p: vec2f) -> vec2f { return vec2f(faceAt(p - vec2f(0.0, 0.5), 0), faceA
     let sp = length(Pt.pv.zw);
     let kin = smoothstep(D_.speedMin, D_.speedMax, sp);
     let surf = 1.0 - smoothstep(0.4 * rest, 0.9 * rest, densAt(Pt.pv.xy));
+    // Splash: water that just slammed into a wall or obstacle shoots up along it.
+    let hit = Pt.at.w;
+    let imp = smoothstep(0.8 * D_.speedMin, 0.9 * D_.speedMax, hit) * (0.3 + 0.7 * surf);
+    if (imp > 0.0 && rand(h + 6u) < min(1.0, 25.0 * D_.emit) * imp) {
+      let p = Pt.pv.xy;
+      let gr = vec2f(obsAt(p + vec2f(1.0, 0.0)) - obsAt(p - vec2f(1.0, 0.0)),
+                     obsAt(p + vec2f(0.0, 1.0)) - obsAt(p - vec2f(0.0, 1.0)));
+      var n = select(vec2f(-1.0, 0.0), -normalize(gr), length(gr) > 1e-3);
+      if (p.x < f32(P.grid.x) - 2.0 && length(gr) <= 1e-3) { n = vec2f(0.0, 1.0); }
+      let up = vec2f(0.0, 1.0);
+      let v = Pt.pv.zw + n * hit * (0.25 + 0.3 * rand(h + 7u)) + up * hit * (0.5 + 0.6 * rand(h + 8u)) + jit * hit * 0.35;
+      diff[2u * s] = vec4f(p + n * 0.8 + jit * 0.6, v);
+      diff[2u * s + 1u] = vec4f(0.8 + 1.6 * rand(h + 4u), 0.0, 0.0, 0.0);
+      return;
+    }
     if (rand(h + 1u) < D_.emit * kin * (0.2 + 0.8 * surf)) {
       diff[2u * s] = vec4f(Pt.pv.xy + jit * 0.6, Pt.pv.zw + jit * sp * 0.25);
       diff[2u * s + 1u] = vec4f(1.0 + 2.0 * rand(h + 4u), 0.0, 0.0, 0.0);
@@ -850,5 +900,5 @@ fn velAt(p: vec2f) -> vec2f { return vec2f(faceAt(p - vec2f(0.0, 0.5), 0), faceA
   diff[2u * s + 1u] = vec4f(max(life, 0.0), type_, 0.0, 0.0);
 }`;
 
-  return { p2g, gridPrep, viscosity, divergence, mgSmooth, mgRestrict, mgProlong, project, update, spawn, finish, fill, solidify, rescale, diffuse };
+  return { p2g, gridPrep, viscosity, divergence, mgSmooth, mgRestrict, mgProlong, project, update, spawn, finish, rows, fill, solidify, rescale, diffuse };
 })();

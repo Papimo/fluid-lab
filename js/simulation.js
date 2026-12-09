@@ -693,12 +693,31 @@ class FluidSim {
 
   // ------------------------------------------------------------ step
 
+  // Wave paddle (left wall), shared by all backends. Regular: one sine. Groups: three nearby
+  // frequencies beat into sets, with calm spells and now and then a high wave (peaks 1.5x the
+  // stroke). Big wave (wave.big = 0 starts it): one fast push forward and a slow return, a single
+  // steep, solitary-like wave that runs up the slope and breaks on the quay.
   _updateWave(dt) {
-    const s = this.settings, w = this.wave;
-    const target = s.waveOn ? s.waveStroke * this.cellsPerMeter : 0;
+    const s = this.settings, w = this.wave, cpm = this.cellsPerMeter;
+    const target = s.waveOn ? s.waveStroke * cpm : 0;
     w.amp += (target - w.amp) * Math.min(1, dt * 1.5);
-    w.phase = (w.phase + (2 * Math.PI / s.wavePeriod) * dt) % (2 * Math.PI);
-    const x = w.amp * (0.5 - 0.5 * Math.cos(w.phase));
+    const om = 2 * Math.PI / s.wavePeriod, TAU = 2 * Math.PI;
+    w.phase = (w.phase + om * dt) % TAU;
+    w.p2 = ((w.p2 || 0) + om * 1.13 * dt) % TAU;
+    w.p3 = ((w.p3 || 0) + om * 0.88 * dt) % TAU;
+    w.mix = (w.mix || 0) + ((s.waveMode === 'groups' ? 1 : 0) - (w.mix || 0)) * Math.min(1, dt * 0.5);
+    const reg = 0.5 - 0.5 * Math.cos(w.phase);
+    const grp = 1.5 * (0.5 - 0.5 * (0.5 * Math.cos(w.phase) + 0.3 * Math.cos(w.p2) + 0.2 * Math.cos(w.p3)));
+    let big = 0;
+    if (w.big >= 0) {
+      const k = s.sceneHeight || this.ny / cpm / 3, rk = Math.sqrt(k);   // tank height / 3 m: bigger scene, bigger wave
+      const S = 0.7 * k * cpm, tf = 0.9 * rk, th = 0.4 * rk, tb = 5 * rk, t = (w.big += dt);
+      if (t < tf) big = S * (0.5 - 0.5 * Math.cos(Math.PI * t / tf));
+      else if (t < tf + th) big = S;
+      else if (t < tf + th + tb) big = S * (0.5 + 0.5 * Math.cos(Math.PI * (t - tf - th) / tb));
+      else w.big = -1;
+    }
+    const x = w.amp * (reg + (grp - reg) * w.mix) + big;
     w.vel = (x - w.x) / dt;
     w.x = x;
   }
